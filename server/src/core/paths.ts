@@ -46,12 +46,13 @@ export function defaultYargDataDir(channel: BuildChannel = 'release'): string {
 }
 
 /**
- * Where YASS stores its own settings — and nothing else.
+ * Where YASS stores its own settings and the party queue — and nothing else.
  *
  * On Windows this is `%APPDATA%`, which on a domain profile is copied to the
  * server at every logon and logoff. `settings.json` is a kilobyte of genuine
- * preferences and belongs there; everything else the app writes does not, which
- * is what `appCacheDir()` below is for.
+ * preferences and belongs there. `queue.json` is a few more, and is here because
+ * it can't be rebuilt from anything. Everything else the app writes can be,
+ * which is what `appCacheDir()` below is for.
  */
 export function appConfigDir(): string {
   const home = homedir()
@@ -68,6 +69,11 @@ export function appConfigDir(): string {
 
 export function settingsFilePath(): string {
   return join(appConfigDir(), 'settings.json')
+}
+
+/** The party queue, kept across restarts. See `queue/store.ts`. */
+export function queueFilePath(): string {
+  return join(appConfigDir(), 'queue.json')
 }
 
 /**

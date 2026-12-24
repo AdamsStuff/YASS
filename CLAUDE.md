@@ -129,6 +129,17 @@ ffmpeg does the decoding and is fetched on demand. The pinned build is a Windows
 Linux the fetch refuses rather than leaving a PE executable named `ffmpeg` in the app's
 directory; art and previews stay dark until the user installs one.
 
+### The party queue
+
+`server/src/queue/` is this fork's addition, kept in its own folder so upstream merges stay
+easy. `queue.ts` is the rules as pure state (clock and ids injected, no I/O); `store.ts`
+keeps it in `queue.json` beside YASS's `settings.json`. Nothing constructs it yet: the
+endpoints, the `queue` event and the now-playing hookup are later steps. When adding them:
+
+- **A guest's id is the only proof a spot is theirs.** Never send it to another phone.
+- **Call `songEnded()` at startup if nothing is playing.** The saved queue may still mark a
+  song as playing, and `NowPlayingWatcher` only reports changes.
+
 ### The tray app
 
 `desktop/` is CommonJS **on purpose, and only here** — preload scripts cannot be ESM under

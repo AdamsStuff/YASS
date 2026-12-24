@@ -65,8 +65,9 @@ host's machine, not a separate service or account.
   them.
 - **Host-only settings.** Configuration, reload and reindex are only reachable from the host
   machine and fail closed; the web client deliberately has no settings.
-- **Not in scope yet: queueing.** No queue features until existing karaoke/music-queue
-  technology has been researched and a direction chosen.
+- **Party queue (this fork, in progress).** Guests sign up for a song and an instrument from
+  their phones, and the queue follows what YARG plays. YASS cannot start a song in YARG, so
+  someone still picks each one in the game. So far only the server-side rules exist.
 - **No scores.** Score data (stars, medals, stats) is not available and must not be shown.
 
 ## Brand Commitments
