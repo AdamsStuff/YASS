@@ -1,0 +1,164 @@
+/**
+ * Keeps the party queue on disk, so a restart mid-party loses nobody's place.
+ *
+ * One small JSON file in the app's own config folder, never in YARG's. Saves
+ * follow every change; a failed one is logged and the party carries on from
+ * memory, because a full disk is no reason to refuse a sign-up.
+ */
+
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
+
+import { INSTRUMENT_GROUPS, INSTRUMENTS, type InstrumentKey } from '@shared/types.js'
+import { queueFilePath } from '../core/paths.js'
+import {
+  DEFAULT_BAND_SLOTS,
+  PartyQueue,
+  type BandSlots,
+  type PartyQueueOptions,
+  type QueueEntry,
+  type QueuePlayer,
+  type QueueState,
+} from './queue.js'
+
+/** Bump when the shape changes in a way `parseQueue` can't read. */
+const FORMAT_VERSION = 1
+
+export interface OpenQueue {
+  queue: PartyQueue
+  /** Resolves once everything changed so far has been written, or has failed to be. */
+  flush: () => Promise<void>
+}
+
+/** Load the saved queue and save it again whenever it changes. */
+export async function openQueue(
+  path: string = queueFilePath(),
+  options: Omit<PartyQueueOptions, 'initial'> = {},
+): Promise<OpenQueue> {
+  const queue = new PartyQueue({ ...options, initial: await loadQueue(path) })
+
+  // One write at a time, or two could share the temp file. Changes that arrive
+  // during a write are covered by a single write of the newest state after it.
+  let writing: Promise<void> | null = null
+  let dirty = false
+
+  const writeAll = async (): Promise<void> => {
+    while (dirty) {
+      dirty = false
+      try {
+        await saveQueue(path, queue.state)
+      } catch (error) {
+        console.error(`[queue] could not save ${path}:`, error)
+      }
+    }
+    writing = null
+  }
+
+  queue.subscribe(() => {
+    dirty = true
+    writing ??= writeAll()
+  })
+
+  return { queue, flush: async () => writing ?? undefined }
+}
+
+async function loadQueue(path: string): Promise<QueueState> {
+  try {
+    return parseQueue(JSON.parse(await readFile(path, 'utf8')))
+  } catch (error) {
+    // No file is the normal first run. Anything else starts an empty queue
+    // rather than refusing to start the app.
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      console.warn(`[queue] could not read ${path}, starting empty:`, error)
+    }
+    return parseQueue(null)
+  }
+}
+
+/** Write to a temp file and rename, so an interrupted save can't truncate the queue. */
+async function saveQueue(path: string, state: QueueState): Promise<void> {
+  await mkdir(dirname(path), { recursive: true })
+  const tempPath = `${path}.${process.pid}.tmp`
+  await writeFile(
+    tempPath,
+    `${JSON.stringify({ version: FORMAT_VERSION, ...state }, null, 2)}\n`,
+    'utf8',
+  )
+  await rename(tempPath, path)
+}
+
+// --- Reading back -----------------------------------------------------------
+
+type Raw = Record<string, unknown>
+
+const isObject = (value: unknown): value is Raw => typeof value === 'object' && value !== null
+const isText = (value: unknown): value is string => typeof value === 'string' && value !== ''
+const isNumber = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value)
+
+const INSTRUMENT_KEYS: ReadonlySet<unknown> = new Set(INSTRUMENTS.map(({ key }) => key))
+const isInstrument = (value: unknown): value is InstrumentKey => INSTRUMENT_KEYS.has(value)
+
+/**
+ * Turn a saved file back into a queue, keeping whatever is usable.
+ *
+ * Someone may have edited it by hand, so each entry stands alone: one that
+ * can't be read is dropped, and everybody else keeps their place.
+ */
+export function parseQueue(raw: unknown): QueueState {
+  if (!isObject(raw) || raw.version !== FORMAT_VERSION) {
+    if (raw !== null) console.warn('[queue] saved queue is not in a known format, starting empty')
+    return { slots: DEFAULT_BAND_SLOTS, entries: [] }
+  }
+
+  const entries: QueueEntry[] = []
+  const seen = new Set<string>()
+  for (const item of Array.isArray(raw.entries) ? raw.entries : []) {
+    const entry = parseEntry(item)
+    if (!entry || seen.has(entry.id)) {
+      console.warn('[queue] dropped an unreadable entry from the saved queue')
+      continue
+    }
+    seen.add(entry.id)
+    // `PartyQueue` relies on only the first entry ever being the one playing.
+    entries.push(entries.length === 0 ? entry : { ...entry, startedAt: null })
+  }
+
+  return { slots: parseSlots(raw.slots), entries }
+}
+
+function parseSlots(raw: unknown): BandSlots {
+  const slots = { ...DEFAULT_BAND_SLOTS }
+  if (!isObject(raw)) return slots
+  for (const group of INSTRUMENT_GROUPS) {
+    const count = raw[group]
+    if (isNumber(count) && Number.isInteger(count) && count >= 0) slots[group] = count
+  }
+  return slots
+}
+
+function parseEntry(raw: unknown): QueueEntry | null {
+  if (!isObject(raw) || !isText(raw.id) || !isText(raw.songId)) return null
+  if (!Array.isArray(raw.instruments) || !Array.isArray(raw.players)) return null
+
+  const players = raw.players.map(parsePlayer).filter((player) => player !== null)
+  if (players.length === 0) return null
+
+  return {
+    id: raw.id,
+    songId: raw.songId,
+    hash: isText(raw.hash) ? raw.hash : null,
+    name: isText(raw.name) ? raw.name : '',
+    artist: isText(raw.artist) ? raw.artist : '',
+    lengthSeconds: isNumber(raw.lengthSeconds) ? raw.lengthSeconds : null,
+    instruments: raw.instruments.filter(isInstrument),
+    players,
+    startedAt: isNumber(raw.startedAt) ? raw.startedAt : null,
+  }
+}
+
+function parsePlayer(raw: unknown): QueuePlayer | null {
+  if (!isObject(raw) || !isText(raw.guestId) || !isText(raw.name)) return null
+  if (!isInstrument(raw.instrument)) return null
+  return { guestId: raw.guestId, name: raw.name, instrument: raw.instrument }
+}
