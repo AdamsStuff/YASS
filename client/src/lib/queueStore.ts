@@ -140,7 +140,7 @@ export const leaveEntry = (entryId: string, personId: string) =>
 // The host's own. The server answers 404 to anybody else.
 export const setSlots = (slots: BandSlots) => send('PUT', '/slots', slots)
 export const removePerson = (id: string) => send('DELETE', `/people/${encodeURIComponent(id)}`)
-export const startNewParty = () => send('DELETE', '/')
+export const startNewParty = () => send('DELETE', '')
 
 /**
  * Whether this browser is on the computer running the app, which is what
