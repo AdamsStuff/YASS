@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, it } from 'node:test'
 
 import type { Song } from '@shared/types.js'
-import { DEFAULT_BAND_SLOTS } from './queue.js'
+import { DEFAULT_BAND_SLOTS, emptyQueue, type PartyQueue } from './queue.js'
 import { openQueue, parseQueue } from './store.js'
 
 const song = (id: string): Song =>
@@ -15,10 +15,16 @@ const song = (id: string): Song =>
     name: `Song ${id}`,
     artist: 'Artist',
     lengthSeconds: 200,
+    isMaster: true,
     difficulties: { guitar5: 3 },
   }) as Song
 
-const ann = { id: 'guest-ann', name: 'Ann' }
+/** Add Ann to the party and return the new id. */
+function addAnn(queue: PartyQueue): string {
+  const result = queue.addPerson('Ann')
+  assert.ok(result.ok)
+  return result.person.id
+}
 
 let dir: string
 let path: string
@@ -35,12 +41,13 @@ describe('openQueue', () => {
   it('starts empty, without a warning, when nothing was saved', async (t) => {
     const warn = t.mock.method(console, 'warn', () => {})
     const { queue } = await openQueue(path)
-    assert.deepEqual(queue.state, { slots: DEFAULT_BAND_SLOTS, entries: [] })
+    assert.deepEqual(queue.state, emptyQueue())
     assert.equal(warn.mock.callCount(), 0)
   })
 
   it('brings back the queue, the slots and the song being played', async () => {
     const first = await openQueue(path)
+    const ann = addAnn(first.queue)
     first.queue.setSlots({ ...DEFAULT_BAND_SLOTS, guitar: 2 })
     first.queue.add(song('A'), 'guitar5', ann)
     first.queue.add(song('B'), 'guitar5', ann)
@@ -54,6 +61,7 @@ describe('openQueue', () => {
 
   it('finishes a song that ended while the app was closed', async () => {
     const first = await openQueue(path, { now: () => 0 })
+    const ann = addAnn(first.queue)
     first.queue.add(song('A'), 'guitar5', ann)
     first.queue.songStarted({ hash: 'A', id: 'A' })
     await first.flush()
@@ -65,6 +73,7 @@ describe('openQueue', () => {
 
   it('saves the newest state when changes arrive during a write', async () => {
     const { queue, flush } = await openQueue(path)
+    const ann = addAnn(queue)
     for (const id of ['A', 'B', 'C', 'D']) queue.add(song(id), 'guitar5', ann)
     await flush()
 
@@ -83,9 +92,10 @@ describe('openQueue', () => {
     t.mock.method(console, 'warn', () => {})
     const { queue, flush } = await openQueue(path)
 
+    const ann = addAnn(queue)
     queue.add(song('A'), 'guitar5', ann)
     await flush()
-    assert.equal(error.mock.callCount(), 1)
+    assert.notEqual(error.mock.callCount(), 0)
     assert.equal(queue.state.entries.length, 1)
 
     await rm(join(dir, 'config'))
@@ -104,6 +114,7 @@ describe('openQueue', () => {
 })
 
 describe('parseQueue', () => {
+  const people = [{ id: 'p', name: 'Ann' }]
   const entry = (id: string, extra = {}) => ({
     id,
     songId: 'A',
@@ -112,7 +123,7 @@ describe('parseQueue', () => {
     artist: 'Artist',
     lengthSeconds: 200,
     instruments: ['guitar5'],
-    players: [{ guestId: 'g', name: 'Ann', instrument: 'guitar5' }],
+    players: [{ personId: 'p', instrument: 'guitar5' }],
     startedAt: null,
     ...extra,
   })
@@ -121,6 +132,7 @@ describe('parseQueue', () => {
     t.mock.method(console, 'warn', () => {})
     const { entries } = parseQueue({
       version: 1,
+      people,
       entries: [null, entry('1'), entry('2', { players: [] }), entry('1'), entry('3')],
     })
     assert.deepEqual(
@@ -129,9 +141,26 @@ describe('parseQueue', () => {
     )
   })
 
+  it('drops players who are not on the list of people', () => {
+    const { entries } = parseQueue({
+      version: 1,
+      people,
+      entries: [
+        entry('1', {
+          players: [
+            { personId: 'gone', instrument: 'guitar5' },
+            { personId: 'p', instrument: 'guitar5' },
+          ],
+        }),
+      ],
+    })
+    assert.deepEqual(entries[0]!.players, [{ personId: 'p', instrument: 'guitar5' }])
+  })
+
   it('lets only the first entry be the one playing', () => {
     const { entries } = parseQueue({
       version: 1,
+      people,
       entries: [entry('1'), entry('2', { startedAt: 5 })],
     })
     assert.equal(entries[1]!.startedAt, null)

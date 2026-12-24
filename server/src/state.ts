@@ -6,7 +6,7 @@
  * process or a test without going through Hono.
  */
 
-import type { LibraryMeta, Settings, SettingsView, SongLibrary } from '@shared/types.js'
+import type { LibraryMeta, Settings, SettingsView, Song, SongLibrary } from '@shared/types.js'
 import { FileWatcher } from './core/fileWatcher.js'
 import { emptyLibrary, loadLibraryFromCache, type LoadedLibrary } from './core/library.js'
 import { NowPlayingWatcher } from './core/nowPlaying.js'
@@ -28,6 +28,9 @@ import {
 import { buildChartIndex, ChartIndex, type ChartIndexMeta } from './media/index.js'
 import type { PreviewMix } from './media/preview.js'
 import { MediaService } from './media/service.js'
+import { followGame } from './queue/follow.js'
+import type { PartyQueue } from './queue/queue.js'
+import { openQueue } from './queue/store.js'
 import {
   applyEnvOverrides,
   bindingChanged,
@@ -104,8 +107,12 @@ export class AppState {
   #librarySubscribers = new Set<(meta: LibraryMeta) => void>()
   #reloadSubscribers = new Set<() => void>()
 
-  private constructor(stored: Settings) {
+  /** Who is playing what next. This fork's addition; see `queue/queue.ts`. */
+  readonly queue: PartyQueue
+
+  private constructor(stored: Settings, queue: PartyQueue) {
     this.#stored = stored
+    this.queue = queue
     this.#effective = applyEnvOverrides(stored)
 
     this.#watcher = new NowPlayingWatcher({
@@ -163,10 +170,12 @@ export class AppState {
   }
 
   static async create(): Promise<AppState> {
-    const state = new AppState(await loadStoredSettings())
+    const { queue } = await openQueue()
+    const state = new AppState(await loadStoredSettings(), queue)
     await state.reloadLibrary()
     await state.reloadSourceIcons()
     await state.#watcher.start()
+    followGame(queue, state.#watcher)
     await state.#cacheWatcher.start()
     await state.#yargSettingsWatcher.start()
     state.#venue.start()
@@ -286,6 +295,10 @@ export class AppState {
 
   get library(): SongLibrary {
     return this.#library
+  }
+
+  songById(id: string): Song | undefined {
+    return this.#library.songs.find((song) => song.id === id)
   }
 
   get sourceIcons(): LoadedSourceIcons {

@@ -282,12 +282,14 @@ export function ToggleChip({
   children,
   title,
   label,
+  disabled,
 }: PropsWithChildren<{
   active: boolean
   onClick: () => void
   title?: string
   /** Spoken name, when the visible text alone doesn't carry the state. */
   label?: string
+  disabled?: boolean
 }>) {
   return (
     <button
@@ -296,10 +298,12 @@ export function ToggleChip({
       title={title}
       aria-label={label}
       aria-pressed={active}
+      disabled={disabled}
       className={cx(
         'yarg-label inline-flex cursor-pointer items-center gap-[5px] px-[15px] py-[6px]',
         'text-[11px] transition-all duration-160',
-        active ? 'text-white' : 'text-content-faint hover:text-content',
+        active ? 'text-white' : 'text-content-faint enabled:hover:text-content',
+        'disabled:cursor-default disabled:opacity-50',
         TOUCH_HEIGHT,
         FOCUS_RING,
       )}

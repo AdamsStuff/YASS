@@ -94,7 +94,7 @@ than falling back to defaults, which would briefly switch censorship off.
 
 ### Push, don't poll
 
-`/api/events` is SSE: now-playing, venue lighting, library changes, and a host-triggered
+`/api/events` is SSE: now-playing, venue lighting, library changes, the party queue, and a host-triggered
 `reload` whose entire payload is the instruction. The client fetches
 the whole song index once and filters client-side (~4,000 songs is a few MB, and that makes
 search and sort instant). The library event carries only metadata — the message says "it
@@ -131,14 +131,22 @@ directory; art and previews stay dark until the user installs one.
 
 ### The party queue
 
-`server/src/queue/` is this fork's addition, kept in its own folder so upstream merges stay
-easy. `queue.ts` is the rules as pure state (clock and ids injected, no I/O); `store.ts`
-keeps it in `queue.json` beside YASS's `settings.json`. Nothing constructs it yet: the
-endpoints, the `queue` event and the now-playing hookup are later steps. When adding them:
+This fork's addition, kept in its own files so upstream merges stay easy.
 
-- **A guest's id is the only proof a spot is theirs.** Never send it to another phone.
-- **Call `songEnded()` at startup if nothing is playing.** The saved queue may still mark a
-  song as playing, and `NowPlayingWatcher` only reports changes.
+- **Server:** `server/src/queue/queue.ts` is the rules as pure state (clock and ids injected,
+  no I/O). `store.ts` keeps it in `queue.json` beside YASS's `settings.json`. `follow.ts` moves
+  it along with `NowPlayingWatcher`. `server/src/api/queue.ts` is `/api/queue`. The whole
+  queue goes out as the `queue` event on every change; it is small.
+- **Client:** `client/src/features/queue/`, with `lib/queueStore.ts` for the state and requests
+  and `lib/deviceOwner.ts` for whose phone this is. Nothing about a party is drawn until the
+  server sends a queue, which is why the demo build shows none.
+- **People are one list for the room, not an account per phone**, so that a shared laptop can
+  sign anyone up. Their ids are not secrets: any device may sign up or remove anyone. Setting
+  the instruments, removing people and starting a new party are `localOnly`.
+- **The saved queue may say a song is playing when it ended while the app was closed.**
+  `followGame` settles that once `NowPlayingWatcher.firstRead` resolves, because the watcher
+  itself only reports changes.
+- `openSpots` lives in `shared/` so the client never offers a spot the server would refuse.
 
 ### The tray app
 

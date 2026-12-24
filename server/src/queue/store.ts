@@ -9,17 +9,19 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 
-import { INSTRUMENT_GROUPS, INSTRUMENTS, type InstrumentKey } from '@shared/types.js'
-import { queueFilePath } from '../core/paths.js'
 import {
-  DEFAULT_BAND_SLOTS,
-  PartyQueue,
+  INSTRUMENT_GROUPS,
+  INSTRUMENTS,
+  MAX_SLOTS,
   type BandSlots,
-  type PartyQueueOptions,
+  type InstrumentKey,
+  type Person,
   type QueueEntry,
   type QueuePlayer,
   type QueueState,
-} from './queue.js'
+} from '@shared/types.js'
+import { queueFilePath } from '../core/paths.js'
+import { DEFAULT_BAND_SLOTS, emptyQueue, PartyQueue, type PartyQueueOptions } from './queue.js'
 
 /** Bump when the shape changes in a way `parseQueue` can't read. */
 const FORMAT_VERSION = 1
@@ -97,7 +99,7 @@ const isNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value)
 
 const INSTRUMENT_KEYS: ReadonlySet<unknown> = new Set(INSTRUMENTS.map(({ key }) => key))
-const isInstrument = (value: unknown): value is InstrumentKey => INSTRUMENT_KEYS.has(value)
+export const isInstrument = (value: unknown): value is InstrumentKey => INSTRUMENT_KEYS.has(value)
 
 /**
  * Turn a saved file back into a queue, keeping whatever is usable.
@@ -108,13 +110,18 @@ const isInstrument = (value: unknown): value is InstrumentKey => INSTRUMENT_KEYS
 export function parseQueue(raw: unknown): QueueState {
   if (!isObject(raw) || raw.version !== FORMAT_VERSION) {
     if (raw !== null) console.warn('[queue] saved queue is not in a known format, starting empty')
-    return { slots: DEFAULT_BAND_SLOTS, entries: [] }
+    return emptyQueue()
   }
+
+  const people = (Array.isArray(raw.people) ? raw.people : [])
+    .map(parsePerson)
+    .filter((person) => person !== null)
+  const known = new Set(people.map((person) => person.id))
 
   const entries: QueueEntry[] = []
   const seen = new Set<string>()
   for (const item of Array.isArray(raw.entries) ? raw.entries : []) {
-    const entry = parseEntry(item)
+    const entry = parseEntry(item, known)
     if (!entry || seen.has(entry.id)) {
       console.warn('[queue] dropped an unreadable entry from the saved queue')
       continue
@@ -124,24 +131,34 @@ export function parseQueue(raw: unknown): QueueState {
     entries.push(entries.length === 0 ? entry : { ...entry, startedAt: null })
   }
 
-  return { slots: parseSlots(raw.slots), entries }
+  return { setupDone: raw.setupDone === true, slots: parseSlots(raw.slots), people, entries }
 }
 
-function parseSlots(raw: unknown): BandSlots {
+/** Slot counts from outside, falling back to the default for any that make no sense. */
+export function parseSlots(raw: unknown): BandSlots {
   const slots = { ...DEFAULT_BAND_SLOTS }
   if (!isObject(raw)) return slots
   for (const group of INSTRUMENT_GROUPS) {
     const count = raw[group]
-    if (isNumber(count) && Number.isInteger(count) && count >= 0) slots[group] = count
+    if (isNumber(count) && Number.isInteger(count) && count >= 0 && count <= MAX_SLOTS) {
+      slots[group] = count
+    }
   }
   return slots
 }
 
-function parseEntry(raw: unknown): QueueEntry | null {
+function parsePerson(raw: unknown): Person | null {
+  return isObject(raw) && isText(raw.id) && isText(raw.name) ? { id: raw.id, name: raw.name } : null
+}
+
+function parseEntry(raw: unknown, people: ReadonlySet<string>): QueueEntry | null {
   if (!isObject(raw) || !isText(raw.id) || !isText(raw.songId)) return null
   if (!Array.isArray(raw.instruments) || !Array.isArray(raw.players)) return null
 
-  const players = raw.players.map(parsePlayer).filter((player) => player !== null)
+  const players = raw.players
+    .map(parsePlayer)
+    .filter((player) => player !== null)
+    .filter((player) => people.has(player.personId))
   if (players.length === 0) return null
 
   return {
@@ -150,6 +167,7 @@ function parseEntry(raw: unknown): QueueEntry | null {
     hash: isText(raw.hash) ? raw.hash : null,
     name: isText(raw.name) ? raw.name : '',
     artist: isText(raw.artist) ? raw.artist : '',
+    isMaster: raw.isMaster !== false,
     lengthSeconds: isNumber(raw.lengthSeconds) ? raw.lengthSeconds : null,
     instruments: raw.instruments.filter(isInstrument),
     players,
@@ -158,7 +176,6 @@ function parseEntry(raw: unknown): QueueEntry | null {
 }
 
 function parsePlayer(raw: unknown): QueuePlayer | null {
-  if (!isObject(raw) || !isText(raw.guestId) || !isText(raw.name)) return null
-  if (!isInstrument(raw.instrument)) return null
-  return { guestId: raw.guestId, name: raw.name, instrument: raw.instrument }
+  if (!isObject(raw) || !isText(raw.personId) || !isInstrument(raw.instrument)) return null
+  return { personId: raw.personId, instrument: raw.instrument }
 }

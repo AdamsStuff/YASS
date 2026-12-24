@@ -15,6 +15,7 @@ import { canFetchFfmpeg, FFMPEG_INSTALL_HINT } from '../media/ffmpeg.js'
 import { isArtSize } from '../media/store.js'
 import { serveFile } from '../static.js'
 import { isLocalRequest, localOnly } from './local.js'
+import { createQueueRoutes } from './queue.js'
 
 /**
  * Heartbeat interval for the SSE stream, to keep proxies from idling it out.
@@ -209,6 +210,7 @@ export function createApiRoutes(state: AppState, binding: Binding): Hono {
    *   `library`      just the metadata, when YARG rescans; the
    *                  client refetches `/api/songs` conditionally
    *   `venue`        YARG's stage lighting, at most twice a second
+   *   `queue`        the whole party queue, on every change
    *   `reload`       the host, via the tray, asking this page to reload
    *   `ping`         keepalive, so idle proxies don't hang up
    */
@@ -232,6 +234,7 @@ export function createApiRoutes(state: AppState, binding: Binding): Hono {
       // next song change.
       await send('now-playing', state.watcher.current)
       await send('venue', state.venue.current)
+      await send('queue', state.queue.state)
 
       const unsubscribeNowPlaying = state.watcher.subscribe((next) => {
         void send('now-playing', next)
@@ -243,6 +246,10 @@ export function createApiRoutes(state: AppState, binding: Binding): Hono {
 
       const unsubscribeVenue = state.venue.subscribe((next) => {
         void send('venue', next)
+      })
+
+      const unsubscribeQueue = state.queue.subscribe((next) => {
+        void send('queue', next)
       })
 
       // The instruction is the whole message, but SSE frames still need a body
@@ -261,10 +268,13 @@ export function createApiRoutes(state: AppState, binding: Binding): Hono {
         unsubscribeNowPlaying()
         unsubscribeLibrary()
         unsubscribeVenue()
+        unsubscribeQueue()
         unsubscribeReload()
       }
     })
   })
+
+  api.route('/queue', createQueueRoutes(state.queue, (id) => state.songById(id)))
 
   // --- Source icons ---------------------------------------------------------
 

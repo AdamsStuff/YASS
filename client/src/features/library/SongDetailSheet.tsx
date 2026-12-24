@@ -52,12 +52,15 @@ const EXIT_MS = 200
 
 export function SongDetailSheet({
   label,
+  closeLabel = 'Close song details',
   leading,
   onClose,
   children,
 }: {
   /** Names the dialog. The song's title, so a screen reader says what opened. */
   label: string
+  /** Names the close button, for the other thing that arrives this way: the queue. */
+  closeLabel?: string
   /**
    * The left end of the header, opposite the close button.
    *
@@ -325,7 +328,7 @@ export function SongDetailSheet({
             type="button"
             onClick={dismiss}
             ref={closeRef}
-            aria-label="Close song details"
+            aria-label={closeLabel}
             className="yarg-focusable flex size-[44px] cursor-pointer items-center justify-center text-content-muted transition-colors duration-160 hover:text-white"
           >
             <CloseIcon />
