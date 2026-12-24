@@ -209,6 +209,7 @@ export class NowPlayingWatcher {
   #pending = false
   /** The normal path: YARG writes the file, we re-read it. */
   #file: FileWatcher
+  #firstRead: Promise<void> = Promise.resolve()
 
   constructor(options: NowPlayingWatcherOptions) {
     this.#options = options
@@ -248,7 +249,17 @@ export class NowPlayingWatcher {
     await this.#file.start()
     // Not awaited: the first read can be up to three attempts against a file
     // YARG may be writing, and nothing else about startup needs to wait for it.
-    void this.#tick()
+    this.#firstRead = this.#tick()
+  }
+
+  /**
+   * Settles once `start` has read the file, whatever it found.
+   *
+   * Subscribers only hear changes, so a file that was blank all along says
+   * nothing. This is how to tell "nothing is playing" from "not looked yet".
+   */
+  get firstRead(): Promise<void> {
+    return this.#firstRead
   }
 
   /**

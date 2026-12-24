@@ -562,3 +562,118 @@ export interface VenueState {
    */
   bpm: number | null
 }
+
+// --- Party queue ------------------------------------------------------------
+
+/**
+ * How many people can play each group of instruments at once.
+ *
+ * Counted by group rather than by instrument because the limit is the plastic
+ * in the room: Drums and Pro Drums are two charts for the same kit. A second
+ * guitar controller is `guitar: 2`; `0` means nobody owns one.
+ */
+export type BandSlots = Record<InstrumentGroup, number>
+
+/** More than this of one instrument is a typo, not a party. */
+export const MAX_SLOTS = 8
+
+export const MAX_NAME_LENGTH = 24
+
+/**
+ * Someone at the party.
+ *
+ * One list for the whole room, not an account per phone, because one laptop has
+ * to be able to sign up everybody. So the id is not a secret: any device may
+ * sign up, or remove, anyone.
+ */
+export interface Person {
+  id: string
+  name: string
+}
+
+export interface QueuePlayer {
+  personId: string
+  instrument: InstrumentKey
+}
+
+/**
+ * One queued song.
+ *
+ * The song's details are copied in rather than looked up, so that an entry
+ * survives a rescan, a restart, or a library that failed to load.
+ */
+export interface QueueEntry {
+  id: string
+  songId: string
+  hash: string | null
+  name: string
+  artist: string
+  isMaster: boolean
+  lengthSeconds: number | null
+  /** The instruments this song has a chart for. */
+  instruments: readonly InstrumentKey[]
+  /** In the order they signed up. Never empty. */
+  players: readonly QueuePlayer[]
+  /** Epoch ms when YARG started this song, or null while it waits. */
+  startedAt: number | null
+}
+
+/** What `GET /api/queue` and the `queue` event carry: the whole party, every time. */
+export interface QueueState {
+  /** False until the host has said what there is to play on, so the app knows to ask. */
+  setupDone: boolean
+  slots: Readonly<BandSlots>
+  people: readonly Person[]
+  /** The one being played first, if any, then the rest in order. */
+  entries: readonly QueueEntry[]
+}
+
+/** Why the queue said no. The client turns these into sentences. */
+export type QueueRefusal =
+  /** The entry is gone: played, removed, or its last player left. */
+  | 'unknownEntry'
+  /** The host took this person off the list. */
+  | 'unknownPerson'
+  /** The song is not in the library any more. */
+  | 'unknownSong'
+  /** The name is empty once tidied. */
+  | 'invalidName'
+  /** Two identical names on a shared list could not be told apart. */
+  | 'nameTaken'
+  /** The song has no chart for that instrument. */
+  | 'notInSong'
+  /** Every spot for that kind of instrument is taken, or there are none. */
+  | 'spotTaken'
+  /** The song is already being played, so its line-up is fixed. */
+  | 'alreadyPlaying'
+
+/** The instrument group a chart is played on. */
+export function instrumentGroup(instrument: InstrumentKey): InstrumentGroup {
+  return INSTRUMENTS.find(({ key }) => key === instrument)!.group
+}
+
+/**
+ * How many more people can join, for each instrument group the song has.
+ *
+ * Groups with no slots at all are left out, so everything listed is something
+ * the room could play. Never below zero, even when the host has since lowered
+ * the limit under people already signed up. Shared so that a button the client
+ * offers is one the server will accept.
+ */
+export function openSpots(
+  entry: Pick<QueueEntry, 'instruments' | 'players'>,
+  slots: Readonly<BandSlots>,
+): Partial<Record<InstrumentGroup, number>> {
+  const open: Partial<Record<InstrumentGroup, number>> = {}
+  for (const group of new Set(entry.instruments.map(instrumentGroup))) {
+    if (slots[group] === 0) continue
+    const taken = entry.players.filter((p) => instrumentGroup(p.instrument) === group).length
+    open[group] = Math.max(0, slots[group] - taken)
+  }
+  return open
+}
+
+/** The instruments a song has a chart for, in the order they are shown. */
+export function songInstruments(song: Song): InstrumentKey[] {
+  return INSTRUMENTS.map(({ key }) => key).filter((key) => song.difficulties[key] !== null)
+}

@@ -19,20 +19,19 @@
 import { randomUUID } from 'node:crypto'
 
 import {
-  INSTRUMENTS,
-  type InstrumentGroup,
+  instrumentGroup,
+  MAX_NAME_LENGTH,
+  openSpots,
+  songInstruments,
+  type BandSlots,
   type InstrumentKey,
+  type Person,
+  type QueueEntry,
+  type QueuePlayer,
+  type QueueRefusal,
+  type QueueState,
   type Song,
 } from '@shared/types.js'
-
-/**
- * How many people can play each group of instruments at once.
- *
- * Counted by group rather than by instrument because the limit is the plastic
- * in the room: Drums and Pro Drums are two charts for the same kit. A second
- * guitar controller is `guitar: 2`; `0` means nobody owns one.
- */
-export type BandSlots = Record<InstrumentGroup, number>
 
 export const DEFAULT_BAND_SLOTS: Readonly<BandSlots> = {
   guitar: 1,
@@ -53,64 +52,9 @@ export const FINISHED_FRACTION = 0.5
 /** Stands in for the length of a chart that never gave one. */
 export const ASSUMED_LENGTH_SECONDS = 180
 
-export const MAX_NAME_LENGTH = 24
-
-export interface Guest {
-  /**
-   * The random id the guest's phone made up and remembers.
-   *
-   * It is the only thing proving a spot is theirs, so it works like a password:
-   * **never send one guest's id to another guest.**
-   */
-  id: string
-  name: string
-}
-
-export interface QueuePlayer {
-  guestId: string
-  name: string
-  instrument: InstrumentKey
-}
-
-/**
- * One queued song.
- *
- * The song's details are copied in rather than looked up, so that an entry
- * survives a rescan, a restart, or a library that failed to load.
- */
-export interface QueueEntry {
-  id: string
-  songId: string
-  hash: string | null
-  name: string
-  artist: string
-  lengthSeconds: number | null
-  /** The instruments this song has a chart for. */
-  instruments: readonly InstrumentKey[]
-  /** In the order they signed up. Never empty. */
-  players: readonly QueuePlayer[]
-  /** Epoch ms when YARG started this song, or null while it waits. */
-  startedAt: number | null
-}
-
-export interface QueueState {
-  slots: Readonly<BandSlots>
-  entries: readonly QueueEntry[]
-}
-
-export type QueueRefusal =
-  /** The entry is gone: played, removed, or its last player left. */
-  | 'unknownEntry'
-  /** The name is empty once tidied. */
-  | 'invalidName'
-  /** The song has no chart for that instrument. */
-  | 'notInSong'
-  /** Everyone's spot for that kind of instrument is taken, or there are none. */
-  | 'spotTaken'
-  /** The song is already being played, so its line-up and place are fixed. */
-  | 'alreadyPlaying'
-
-export type QueueResult = { ok: true; entry: QueueEntry } | { ok: false; reason: QueueRefusal }
+export type Refused = { ok: false; reason: QueueRefusal }
+export type QueueResult = { ok: true; entry: QueueEntry } | Refused
+export type PersonResult = { ok: true; person: Person } | Refused
 
 /** What identifies a song to the queue. `Song` and the now-playing song both fit. */
 export interface SongKey {
@@ -125,12 +69,9 @@ export interface PartyQueueOptions {
   newId?: () => string
 }
 
-const GROUP_OF = new Map<InstrumentKey, InstrumentGroup>(
-  INSTRUMENTS.map(({ key, group }) => [key, group]),
-)
-
-function groupOf(instrument: InstrumentKey): InstrumentGroup {
-  return GROUP_OF.get(instrument)!
+/** What a party starts from, before anybody has touched anything. */
+export function emptyQueue(slots: Readonly<BandSlots> = DEFAULT_BAND_SLOTS): QueueState {
+  return { setupDone: false, slots, people: [], entries: [] }
 }
 
 /**
@@ -149,27 +90,7 @@ export function tidyName(name: string): string {
   return [...oneLine].slice(0, MAX_NAME_LENGTH).join('').trim()
 }
 
-/**
- * How many more people can join, for each instrument group the song has.
- *
- * Groups with no slots at all are left out, so everything listed is something
- * the room could play. Can't go below zero, even when the host has since
- * lowered the limit under people already signed up.
- */
-export function openSpots(
-  entry: QueueEntry,
-  slots: Readonly<BandSlots>,
-): Partial<Record<InstrumentGroup, number>> {
-  const open: Partial<Record<InstrumentGroup, number>> = {}
-  for (const group of new Set(entry.instruments.map(groupOf))) {
-    if (slots[group] === 0) continue
-    const taken = entry.players.filter((player) => groupOf(player.instrument) === group).length
-    open[group] = Math.max(0, slots[group] - taken)
-  }
-  return open
-}
-
-const refuse = (reason: QueueRefusal): QueueResult => ({ ok: false, reason })
+const refuse = (reason: QueueRefusal): Refused => ({ ok: false, reason })
 
 export class PartyQueue {
   /** Replaced, never mutated, so a state handed to a subscriber stays as it was. */
@@ -179,7 +100,7 @@ export class PartyQueue {
   #subscribers = new Set<(state: QueueState) => void>()
 
   constructor({ initial, now = Date.now, newId = randomUUID }: PartyQueueOptions = {}) {
-    this.#state = initial ?? { slots: DEFAULT_BAND_SLOTS, entries: [] }
+    this.#state = initial ?? emptyQueue()
     this.#now = now
     this.#newId = newId
   }
@@ -193,7 +114,41 @@ export class PartyQueue {
     return () => this.#subscribers.delete(listener)
   }
 
-  // --- Guests ---------------------------------------------------------------
+  // --- People ---------------------------------------------------------------
+
+  /** Put someone on the list, whether the host at the start or a latecomer. */
+  addPerson(name: string): PersonResult {
+    const tidy = tidyName(name)
+    if (tidy === '') return refuse('invalidName')
+
+    const { people } = this.#state
+    const key = tidy.toLowerCase()
+    if (people.some((other) => other.name.toLowerCase() === key)) return refuse('nameTaken')
+
+    const person: Person = { id: this.#newId(), name: tidy }
+    this.#setState({ ...this.#state, people: [...people, person] })
+    return { ok: true, person }
+  }
+
+  /** Take someone off the list, and out of every song they were in. */
+  removePerson(personId: string): boolean {
+    const { people, entries } = this.#state
+    if (!people.some((person) => person.id === personId)) return false
+
+    this.#setState({
+      ...this.#state,
+      people: people.filter((person) => person.id !== personId),
+      entries: entries
+        .map((entry) => ({
+          ...entry,
+          players: entry.players.filter((player) => player.personId !== personId),
+        }))
+        .filter((entry) => entry.players.length > 0),
+    })
+    return true
+  }
+
+  // --- Signing up -----------------------------------------------------------
 
   /**
    * Queue a song, or join it if it is already waiting.
@@ -201,11 +156,11 @@ export class PartyQueue {
    * The copy being played right now doesn't count: nobody can join that one, so
    * asking for the song again means playing it again later.
    */
-  add(song: Song, instrument: InstrumentKey, guest: Guest): QueueResult {
+  add(song: Song, instrument: InstrumentKey, personId: string): QueueResult {
     const waiting = this.#state.entries.find(
       (entry) => entry.startedAt === null && sameSong(entry, song),
     )
-    if (waiting) return this.join(waiting.id, instrument, guest)
+    if (waiting) return this.join(waiting.id, instrument, personId)
 
     return this.#seat(
       {
@@ -214,29 +169,28 @@ export class PartyQueue {
         hash: song.hash,
         name: song.name,
         artist: song.artist,
+        isMaster: song.isMaster,
         lengthSeconds: song.lengthSeconds,
-        instruments: INSTRUMENTS.map(({ key }) => key).filter(
-          (key) => song.difficulties[key] !== null,
-        ),
+        instruments: songInstruments(song),
         players: [],
         startedAt: null,
       },
       instrument,
-      guest,
+      personId,
     )
   }
 
   /**
    * Take a spot in a queued song.
    *
-   * A guest has one spot per song, so picking a second instrument moves them.
+   * A person has one spot per song, so picking a second instrument moves them.
    * If that move is refused they keep the spot they had.
    */
-  join(entryId: string, instrument: InstrumentKey, guest: Guest): QueueResult {
+  join(entryId: string, instrument: InstrumentKey, personId: string): QueueResult {
     const entry = this.#find(entryId)
     if (!entry) return refuse('unknownEntry')
     if (entry.startedAt !== null) return refuse('alreadyPlaying')
-    return this.#seat(entry, instrument, guest)
+    return this.#seat(entry, instrument, personId)
   }
 
   /**
@@ -244,11 +198,11 @@ export class PartyQueue {
    *
    * False when there was no spot to give up, which a double tap makes ordinary.
    */
-  leave(entryId: string, guestId: string): boolean {
+  leave(entryId: string, personId: string): boolean {
     const entry = this.#find(entryId)
-    if (!entry?.players.some((player) => player.guestId === guestId)) return false
+    if (!entry?.players.some((player) => player.personId === personId)) return false
 
-    const players = entry.players.filter((player) => player.guestId !== guestId)
+    const players = entry.players.filter((player) => player.personId !== personId)
     this.#setEntries(
       players.length === 0
         ? this.#without(entryId)
@@ -307,7 +261,12 @@ export class PartyQueue {
    * for them; sorting that out is a conversation, not something to do silently.
    */
   setSlots(slots: BandSlots): void {
-    this.#setState({ ...this.#state, slots: { ...slots } })
+    this.#setState({ ...this.#state, setupDone: true, slots: { ...slots } })
+  }
+
+  /** Clear everything for the next party. The instruments probably haven't changed. */
+  reset(): void {
+    this.#setState(emptyQueue(this.#state.slots))
   }
 
   // --- The game -------------------------------------------------------------
@@ -361,18 +320,17 @@ export class PartyQueue {
 
   // --------------------------------------------------------------------------
 
-  /** Put a guest in an entry, adding the entry to the end if it is new. */
-  #seat(entry: QueueEntry, instrument: InstrumentKey, guest: Guest): QueueResult {
-    const name = tidyName(guest.name)
-    if (name === '') return refuse('invalidName')
+  /** Put someone in an entry, adding the entry to the end if it is new. */
+  #seat(entry: QueueEntry, instrument: InstrumentKey, personId: string): QueueResult {
+    if (!this.#state.people.some((person) => person.id === personId)) return refuse('unknownPerson')
     if (!entry.instruments.includes(instrument)) return refuse('notInSong')
 
-    const others = entry.players.filter((player) => player.guestId !== guest.id)
+    const others = entry.players.filter((player) => player.personId !== personId)
     const open = openSpots({ ...entry, players: others }, this.#state.slots)
-    if (!open[groupOf(instrument)]) return refuse('spotTaken')
+    if (!open[instrumentGroup(instrument)]) return refuse('spotTaken')
 
-    const player: QueuePlayer = { guestId: guest.id, name, instrument }
-    const index = entry.players.findIndex((other) => other.guestId === guest.id)
+    const player: QueuePlayer = { personId, instrument }
+    const index = entry.players.findIndex((other) => other.personId === personId)
     const seated: QueueEntry = {
       ...entry,
       players: index === -1 ? [...others, player] : entry.players.with(index, player),

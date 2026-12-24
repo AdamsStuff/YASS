@@ -95,6 +95,11 @@ interface SongDetailProps {
    */
   artHash: string | null
   /**
+   * The party sign-up, when there is a party. A slot, so that this component
+   * goes on knowing about songs and nothing about queues.
+   */
+  signUp?: ReactNode
+  /**
    * Padding, which belongs to whatever is holding this.
    *
    * The pane has no chrome above the plate and wants a full 25px; the sheet
@@ -104,7 +109,7 @@ interface SongDetailProps {
   className?: string
 }
 
-export function SongDetail({ song, isPlaying, artHash, className }: SongDetailProps) {
+export function SongDetail({ song, isPlaying, artHash, signUp, className }: SongDetailProps) {
   const genre = [song.genre, song.subgenre].filter(Boolean).join(' · ')
 
   return (
@@ -269,6 +274,9 @@ export function SongDetail({ song, isPlaying, artHash, className }: SongDetailPr
           </div>
         </div>
       </div>
+
+      {/* Above the parts, so a phone shows it without scrolling. */}
+      {signUp}
 
       {/*
        * The reason anybody opened this: five parts and how hard each one is.
@@ -529,11 +537,14 @@ function ArtPlate({
          * flat width in `className` — a thumbnail beside the type rather than a
          * plate above it, which is a different object and wants no floor.
          *
+         * `--plate-floor` lowers it for a sheet that also has a party sign-up
+         * to show, where the names and instruments matter more than the cover.
+         *
          * **Centred, deliberately.** Once the cap binds, the square is narrower
          * than the column, and aligning it to the start edge with the type
          * beneath it has been tried — `0d28ed6` — and rejected on sight.
          */
-        'mx-auto w-full max-w-[min(100%,max(180px,var(--plate-cap,min(34svh,100svh_-_560px))))]',
+        'mx-auto w-full max-w-[min(100%,max(var(--plate-floor,180px),var(--plate-cap,min(34svh,100svh_-_560px))))]',
         className,
       )}
       style={{ borderRadius: 'var(--radius-lg)', boxShadow: 'var(--shadow-card)' }}

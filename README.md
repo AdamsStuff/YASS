@@ -36,6 +36,21 @@ On Linux, also do the following:
 If YASS doesn't find your songs, open the popover, expand **Settings**, and set **YARG data
 folder** to the folder that contains `songcache.bin`.
 
+### Run a party queue
+
+This fork adds a queue, so people can sign up for songs and see when they're up.
+
+1. On the computer that runs YARG, open YASS in a browser from the popover. It asks which
+   instruments you have, how many of each, and who's there. You can change this at any time
+   from **Queue** > **Party**.
+1. People sign up on their own phones, or on a laptop you leave open on the page. Pick a song,
+   then a name, then an instrument. A phone remembers its owner and skips the name.
+1. Start each song in YARG yourself. YASS can't do that for you, but it sees which song is
+   playing, marks it in the queue, and takes it off when it ends. A song that stops before
+   halfway stays at the front, in case you restarted it.
+
+Anyone who can open the page can add or remove sign-ups.
+
 ### Guests who aren't on your network
 
 If you run your own tunnel or reverse proxy to YASS, enter its address in **Settings** >
@@ -55,7 +70,8 @@ Point the tunnel at the LAN address shown in the popover, not at `localhost`. YA
 loopback connection that has no proxy headers as the host itself, so a tunnel that connects
 over loopback could give every guest the host-only settings.
 
-Anyone who has the public address can browse your library and play previews.
+Anyone who has the public address can browse your library, play previews, and change the party
+queue.
 
 ## Build from source
 

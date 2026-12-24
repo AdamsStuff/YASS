@@ -371,6 +371,12 @@ The currently playing song over the list, with the **venue wash**: YARG's live s
 lighting, cross-faded at the song's tempo, `screen`-blended and masked off the right side
 where the numbers are. Removed entirely under `prefers-reduced-motion`.
 
+### Party Queue
+Opens from a button at the far end of the now-playing banner: neutral with a count, accent only
+when it is this phone's owner's turn. It arrives in the same sheet as the song detail, at every
+width. Names and instruments are chips, and tapping an instrument is the sign-up. Anything that
+removes someone asks once first, by turning Imperial Red in place.
+
 ### Art Plate (signature)
 A square slot on Sunken Night with a Selected Blue wash from the top corner. Until real art
 arrives it carries the song's own title as Display type. Nothing around it may be arranged

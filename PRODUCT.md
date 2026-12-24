@@ -64,10 +64,12 @@ host's machine, not a separate service or account.
 - **Nothing is filtered:** songs above the player's Max Song Rating appear, though YARG hides
   them.
 - **Host-only settings.** Configuration, reload and reindex are only reachable from the host
-  machine and fail closed; the web client deliberately has no settings.
-- **Party queue (this fork, in progress).** Guests sign up for a song and an instrument from
-  their phones, and the queue follows what YARG plays. YASS cannot start a song in YARG, so
-  someone still picks each one in the game. So far only the server-side rules exist.
+  machine and fail closed; the web client deliberately has no settings beyond the
+  party's instruments and names.
+- **Party queue (this fork).** The host says which instruments there are and who is here; anyone
+  then signs people up for songs from a phone, or from a shared laptop that asks who each time.
+  The queue follows what YARG plays. YASS cannot start a song in YARG, so someone still picks
+  each one in the game.
 - **No scores.** Score data (stars, medals, stats) is not available and must not be shown.
 
 ## Brand Commitments

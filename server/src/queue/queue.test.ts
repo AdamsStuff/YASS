@@ -1,17 +1,22 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { INSTRUMENTS, type InstrumentKey, type Song } from '@shared/types.js'
 import {
-  DEFAULT_BAND_SLOTS,
+  INSTRUMENTS,
   MAX_NAME_LENGTH,
   openSpots,
+  type InstrumentKey,
+  type QueueEntry,
+  type QueueState,
+  type Song,
+} from '@shared/types.js'
+import {
+  DEFAULT_BAND_SLOTS,
+  emptyQueue,
   PartyQueue,
   tidyName,
-  type Guest,
-  type QueueEntry,
+  type PersonResult,
   type QueueResult,
-  type QueueState,
 } from './queue.js'
 
 const FULL_BAND: InstrumentKey[] = ['guitar5', 'bass5', 'drums4', 'proDrums', 'vocals']
@@ -31,14 +36,20 @@ function song(id: string, instruments = FULL_BAND, extra: Partial<Song> = {}): S
   } as Song
 }
 
-const ann: Guest = { id: 'guest-ann', name: 'Ann' }
-const bob: Guest = { id: 'guest-bob', name: 'Bob' }
-const cat: Guest = { id: 'guest-cat', name: 'Cat' }
+/** In these tests a person's id is their name, so line-ups read as what they are. */
+const ann = 'Ann'
+const bob = 'Bob'
+const cat = 'Cat'
+const people = [ann, bob, cat].map((name) => ({ id: name, name }))
 
 function setup() {
   let nextId = 1
   const clock = { ms: 1_000_000 }
-  const queue = new PartyQueue({ now: () => clock.ms, newId: () => `e${nextId++}` })
+  const queue = new PartyQueue({
+    initial: { ...emptyQueue(), people },
+    now: () => clock.ms,
+    newId: () => `e${nextId++}`,
+  })
   return {
     queue,
     pass: (seconds: number) => void (clock.ms += seconds * 1000),
@@ -54,13 +65,13 @@ function ok(result: QueueResult): QueueEntry {
   return result.entry
 }
 
-function refused(result: QueueResult): string {
+function refused(result: QueueResult | PersonResult): string {
   assert.ok(!result.ok, 'expected a refusal')
   return result.reason
 }
 
 const lineUp = (entry: QueueEntry | undefined) =>
-  entry?.players.map((player) => `${player.name}:${player.instrument}`)
+  entry?.players.map((player) => `${player.personId}:${player.instrument}`)
 
 const key = (id: string) => ({ hash: id, id })
 
@@ -127,19 +138,10 @@ describe('signing up', () => {
     assert.deepEqual(lineUp(queue.state.entries[0]), ['Ann:guitar5', 'Bob:bass5'])
   })
 
-  it('tells apart two guests with the same name', () => {
+  it('refuses someone who is not at the party', () => {
     const { queue } = setup()
-    const { id } = ok(queue.add(song('A'), 'guitar5', { id: '1', name: 'Mike' }))
-    queue.join(id, 'bass5', { id: '2', name: 'Mike' })
-    queue.leave(id, '1')
-    assert.deepEqual(lineUp(queue.state.entries[0]), ['Mike:bass5'])
-  })
-
-  it('refuses a blank name and tidies the rest', () => {
-    const { queue } = setup()
-    assert.equal(refused(queue.add(song('A'), 'guitar5', { id: '1', name: ' \n ' })), 'invalidName')
-    assert.equal(tidyName('  Ann\n\tB '), 'Ann B')
-    assert.equal(tidyName('🎸'.repeat(50)), '🎸'.repeat(MAX_NAME_LENGTH))
+    assert.equal(refused(queue.add(song('A'), 'guitar5', 'Zed')), 'unknownPerson')
+    assert.equal(queue.state.entries.length, 0)
   })
 
   it('refuses to join an entry that is gone', () => {
@@ -148,22 +150,64 @@ describe('signing up', () => {
   })
 })
 
+describe('the people at the party', () => {
+  it('adds a latecomer, who can sign up', () => {
+    const { queue } = setup()
+    const result = queue.addPerson('  Dee\n')
+    assert.ok(result.ok)
+    assert.equal(result.person.name, 'Dee')
+    ok(queue.add(song('A'), 'guitar5', result.person.id))
+  })
+
+  it('refuses a blank name, and one already on the list', () => {
+    const { queue } = setup()
+    assert.equal(refused(queue.addPerson(' \n ')), 'invalidName')
+    assert.equal(refused(queue.addPerson('ann')), 'nameTaken')
+    assert.equal(queue.state.people.length, 3)
+  })
+
+  it('tidies names without cutting an emoji in half', () => {
+    assert.equal(tidyName('  Ann\n\tB '), 'Ann B')
+    assert.equal(tidyName('🎸'.repeat(50)), '🎸'.repeat(MAX_NAME_LENGTH))
+  })
+
+  it('takes a removed person out of every song, and drops songs left empty', () => {
+    const { queue, fill, order } = setup()
+    const [, b] = fill('A', 'B')
+    queue.join(b!.id, 'bass5', bob)
+    assert.equal(queue.removePerson(ann), true)
+    assert.equal(queue.removePerson(ann), false)
+    assert.deepEqual(order(), ['B'])
+    assert.deepEqual(lineUp(queue.state.entries[0]), ['Bob:bass5'])
+  })
+
+  it('starts a new party with the same instruments', () => {
+    const { queue, fill } = setup()
+    const slots = { ...DEFAULT_BAND_SLOTS, guitar: 2 }
+    queue.setSlots(slots)
+    assert.equal(queue.state.setupDone, true)
+    fill('A')
+    queue.reset()
+    assert.deepEqual(queue.state, { setupDone: false, slots, people: [], entries: [] })
+  })
+})
+
 describe('leaving', () => {
   it('keeps the song while anyone is left, then removes it', () => {
     const { queue } = setup()
     const { id } = ok(queue.add(song('A'), 'guitar5', ann))
     queue.join(id, 'bass5', bob)
-    assert.equal(queue.leave(id, ann.id), true)
+    assert.equal(queue.leave(id, ann), true)
     assert.deepEqual(lineUp(queue.state.entries[0]), ['Bob:bass5'])
-    assert.equal(queue.leave(id, bob.id), true)
+    assert.equal(queue.leave(id, bob), true)
     assert.equal(queue.state.entries.length, 0)
   })
 
   it('does nothing for someone who is not in the song', () => {
     const { queue, fill } = setup()
     const [entry] = fill('A')
-    assert.equal(queue.leave(entry!.id, cat.id), false)
-    assert.equal(queue.leave('nope', ann.id), false)
+    assert.equal(queue.leave(entry!.id, cat), false)
+    assert.equal(queue.leave('nope', ann), false)
     assert.equal(queue.state.entries.length, 1)
   })
 })
@@ -352,7 +396,7 @@ describe('subscribers', () => {
     queue.join(id, 'guitar5', bob)
     queue.join(id, 'bass5', bob)
     stop()
-    queue.leave(id, bob.id)
+    queue.leave(id, bob)
 
     assert.deepEqual(
       seen.map((state) => state.entries[0]!.players.length),

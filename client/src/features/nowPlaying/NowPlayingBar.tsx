@@ -50,6 +50,7 @@ export function NowPlayingBar({
   connected,
   settled,
   onSelect,
+  trailing,
 }: {
   nowPlaying: NowPlaying
   connected: boolean
@@ -67,6 +68,8 @@ export function NowPlayingBar({
    * scroll there to see what the drums are like.
    */
   onSelect: (() => void) | null
+  /** The queue button, at the far end in every state. */
+  trailing?: ReactNode
 }) {
   const song = nowPlaying.song
   const playing = nowPlaying.playing && song !== null
@@ -231,6 +234,7 @@ export function NowPlayingBar({
           </div>
         </>
       )}
+      {trailing}
     </Shell>
   )
 }

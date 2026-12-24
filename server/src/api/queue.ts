@@ -1,0 +1,113 @@
+/**
+ * The party queue over HTTP, mounted at `/api/queue`.
+ *
+ * Anyone in the room may sign anyone up or take them off again: people share a
+ * laptop, and there are no accounts to check against. What stays with the host
+ * is the setup, meaning the instruments, removing people from the party, and
+ * starting a new one. Those use the same `localOnly` guard as the settings.
+ *
+ * Every success answers with the whole queue, so a browser whose event stream
+ * is held up by a proxy still sees the result of its own tap.
+ */
+
+import { Hono, type Context } from 'hono'
+
+import type { QueueRefusal, Song } from '@shared/types.js'
+import type { PartyQueue } from '../queue/queue.js'
+import { isInstrument, parseSlots } from '../queue/store.js'
+import { localOnly } from './local.js'
+
+const NOT_FOUND: ReadonlySet<QueueRefusal> = new Set([
+  'unknownEntry',
+  'unknownPerson',
+  'unknownSong',
+])
+
+/** The body as an object, or an empty one, whose missing fields the route then rejects. */
+async function readBody(c: Context): Promise<Record<string, unknown>> {
+  try {
+    const body: unknown = await c.req.json()
+    return typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {}
+  } catch {
+    return {}
+  }
+}
+
+export function createQueueRoutes(
+  queue: PartyQueue,
+  findSong: (id: string) => Song | undefined,
+): Hono {
+  const api = new Hono()
+
+  const refused = (c: Context, reason: QueueRefusal) =>
+    c.json({ reason }, NOT_FOUND.has(reason) ? 404 : 409)
+  const malformed = (c: Context) => c.json({ error: 'Missing or invalid fields.' }, 400)
+
+  api.use('*', async (c, next) => {
+    await next()
+    c.header('Cache-Control', 'no-store')
+  })
+
+  api.get('/', (c) => c.json(queue.state))
+
+  // --- Anyone ---------------------------------------------------------------
+
+  api.post('/people', async (c) => {
+    const { name } = await readBody(c)
+    if (typeof name !== 'string') return malformed(c)
+
+    const result = queue.addPerson(name)
+    if (!result.ok) return refused(c, result.reason)
+    return c.json({ person: result.person, queue: queue.state })
+  })
+
+  api.post('/entries', async (c) => {
+    const { songId, instrument, personId } = await readBody(c)
+    if (typeof songId !== 'string' || typeof personId !== 'string' || !isInstrument(instrument)) {
+      return malformed(c)
+    }
+
+    const song = findSong(songId)
+    if (!song) return refused(c, 'unknownSong')
+    const result = queue.add(song, instrument, personId)
+    return result.ok ? c.json({ queue: queue.state }) : refused(c, result.reason)
+  })
+
+  api.post('/entries/:id/players', async (c) => {
+    const { instrument, personId } = await readBody(c)
+    if (typeof personId !== 'string' || !isInstrument(instrument)) return malformed(c)
+
+    const result = queue.join(c.req.param('id'), instrument, personId)
+    return result.ok ? c.json({ queue: queue.state }) : refused(c, result.reason)
+  })
+
+  // Leaving a spot that is already gone is a success: two taps, or two people
+  // removing the same name, both end where they meant to.
+  api.delete('/entries/:id/players/:personId', (c) => {
+    queue.leave(c.req.param('id'), c.req.param('personId'))
+    return c.json({ queue: queue.state })
+  })
+
+  // --- The host -------------------------------------------------------------
+
+  api.put('/slots', localOnly, async (c) => {
+    queue.setSlots(parseSlots(await readBody(c)))
+    return c.json({ queue: queue.state })
+  })
+
+  api.delete('/people/:id', localOnly, (c) => {
+    queue.removePerson(c.req.param('id'))
+    return c.json({ queue: queue.state })
+  })
+
+  /**
+   * A new party. `DELETE` rather than `POST` because a browser won't let some
+   * other website's page send one here without asking this server first.
+   */
+  api.delete('/', localOnly, (c) => {
+    queue.reset()
+    return c.json({ queue: queue.state })
+  })
+
+  return api
+}
