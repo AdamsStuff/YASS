@@ -97,24 +97,21 @@ export function SignUp({
       </div>
 
       {owner.shared || person === null ? (
-        <>
-          <div className="flex flex-wrap gap-[10px]">
-            {queue.people.map(({ id, name }) => (
-              <ToggleChip
-                key={id}
-                active={id === person?.id}
-                onClick={() => choose(id === person?.id ? null : id)}
-              >
-                {name}
-              </ToggleChip>
-            ))}
-            <AddPerson
-              startOpen={queue.people.length === 0}
-              onAdded={(added) => choose(added.id)}
-            />
-          </div>
-          <SharedSwitch />
-        </>
+        <div className="flex flex-wrap gap-[10px]">
+          {queue.people.map(({ id, name }) => (
+            <ToggleChip
+              key={id}
+              active={id === person?.id}
+              onClick={() => choose(id === person?.id ? null : id)}
+            >
+              {name}
+            </ToggleChip>
+          ))}
+          <AddPerson
+            startOpen={queue.people.length === 0}
+            onAdded={(added) => choose(added.id)}
+          />
+        </div>
       ) : null}
 
       {playable.length === 0 ? (
@@ -145,6 +142,9 @@ export function SignUp({
       <p role="status" className="text-[15px] text-content-muted empty:hidden">
         {message ?? (person === null && queue.people.length > 0 ? 'Pick a name, then an instrument.' : '')}
       </p>
+
+      {/* Under the instruments, which on a phone it would push off the screen. */}
+      {owner.shared || person === null ? <SharedSwitch /> : null}
 
       {!owner.shared && person ? (
         <button

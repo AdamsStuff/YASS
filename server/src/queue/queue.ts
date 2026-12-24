@@ -69,6 +69,15 @@ export interface PartyQueueOptions {
   newId?: () => string
 }
 
+/**
+ * How soon the same song has to start again to be the same turn.
+ *
+ * YARG blanks its file when a song is restarted, exactly as it does at the end,
+ * so a band that fails at 80% and hits Restart looks like one that finished.
+ * Reloading the song takes seconds, even on a slow disk.
+ */
+export const RESTART_WINDOW_SECONDS = 30
+
 /** What a party starts from, before anybody has touched anything. */
 export function emptyQueue(slots: Readonly<BandSlots> = DEFAULT_BAND_SLOTS): QueueState {
   return { setupDone: false, slots, people: [], entries: [] }
@@ -97,6 +106,8 @@ export class PartyQueue {
   #state: QueueState
   #now: () => number
   #newId: () => string
+  /** The last song to leave as finished, in case it turns out to be a restart. */
+  #finished: { entry: QueueEntry; at: number } | null = null
   #subscribers = new Set<(state: QueueState) => void>()
 
   constructor({ initial, now = Date.now, newId = randomUUID }: PartyQueueOptions = {}) {
@@ -287,7 +298,17 @@ export class PartyQueue {
     // One song straight into another, with the blank in between never seen.
     if (playing) this.songEnded()
 
-    const entry = this.#state.entries.find((other) => sameSong(other, song))
+    const finished = this.#finished
+    this.#finished = null
+    const restarted =
+      finished !== null &&
+      sameSong(finished.entry, song) &&
+      this.#now() - finished.at <= RESTART_WINDOW_SECONDS * 1000
+
+    // The turn that just ended comes before a later one for the same song.
+    const entry = restarted
+      ? this.#stillHere(finished.entry)
+      : this.#state.entries.find((other) => sameSong(other, song))
     if (!entry) return
     this.#setEntries([{ ...entry, startedAt: this.#now() }, ...this.#without(entry.id)])
   }
@@ -310,12 +331,14 @@ export class PartyQueue {
     const elapsedSeconds = (this.#now() - playing.startedAt!) / 1000
     const lengthSeconds = playing.lengthSeconds ?? ASSUMED_LENGTH_SECONDS
     const rest = this.#without(playing.id)
+    const waiting = { ...playing, startedAt: null }
 
-    this.#setEntries(
-      elapsedSeconds >= lengthSeconds * FINISHED_FRACTION
-        ? rest
-        : [{ ...playing, startedAt: null }, ...rest],
-    )
+    if (elapsedSeconds >= lengthSeconds * FINISHED_FRACTION) {
+      this.#finished = { entry: waiting, at: this.#now() }
+      this.#setEntries(rest)
+    } else {
+      this.#setEntries([waiting, ...rest])
+    }
   }
 
   // --------------------------------------------------------------------------
@@ -343,6 +366,13 @@ export class PartyQueue {
         : [...entries, seated],
     )
     return { ok: true, entry: seated }
+  }
+
+  /** The entry without anyone the host has since removed, or undefined if that is everyone. */
+  #stillHere(entry: QueueEntry): QueueEntry | undefined {
+    const known = new Set(this.#state.people.map((person) => person.id))
+    const players = entry.players.filter((player) => known.has(player.personId))
+    return players.length === 0 ? undefined : { ...entry, players }
   }
 
   #find(entryId: string): QueueEntry | undefined {

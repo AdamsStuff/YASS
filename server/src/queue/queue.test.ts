@@ -277,6 +277,35 @@ describe('following YARG', () => {
     assert.deepEqual(order(), ['A'])
   })
 
+  it('brings back a song restarted after the halfway point', () => {
+    const { queue, fill, order, playing, pass } = setup()
+    fill('A', 'B')
+    queue.songStarted(key('A'))
+    pass(160)
+    queue.songEnded()
+    assert.deepEqual(order(), ['B'])
+    pass(5)
+    queue.songStarted(key('A'))
+    assert.equal(playing(), 'A')
+    assert.deepEqual(order(), ['A', 'B'])
+    pass(200)
+    queue.songEnded()
+    assert.deepEqual(order(), ['B'])
+  })
+
+  it('does not take a later replay, or another song, for a restart', () => {
+    const { queue, fill, order, pass } = setup()
+    fill('A', 'B')
+    queue.songStarted(key('A'))
+    pass(200)
+    queue.songEnded()
+    pass(31)
+    queue.songStarted(key('A'))
+    assert.deepEqual(order(), ['B'])
+    queue.songStarted(key('B'))
+    assert.deepEqual(order(), ['B'])
+  })
+
   it('assumes a length for a chart that gave none', () => {
     const { queue, order, pass } = setup()
     queue.add(song('A', FULL_BAND, { lengthSeconds: null }), 'guitar5', ann)
