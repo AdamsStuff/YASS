@@ -142,7 +142,8 @@ This fork's addition, kept in its own files so upstream merges stay easy.
   server sends a queue, which is why the demo build shows none.
 - **People are one list for the room, not an account per phone**, so that a shared laptop can
   sign anyone up. Their ids are not secrets: any device may sign up or remove anyone. Setting
-  the instruments, removing people and starting a new party are `localOnly`.
+  the instruments, removing people, starting a new party, and skipping, moving or removing
+  whole songs are `localOnly`.
 - **The saved queue may say a song is playing when it ended while the app was closed.**
   `followGame` settles that once `NowPlayingWatcher.firstRead` resolves, because the watcher
   itself only reports changes.

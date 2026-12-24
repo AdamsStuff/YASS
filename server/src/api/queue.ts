@@ -4,7 +4,8 @@
  * Anyone in the room may sign anyone up or take them off again: people share a
  * laptop, and there are no accounts to check against. What stays with the host
  * is the setup, meaning the instruments, removing people from the party, and
- * starting a new one. Those use the same `localOnly` guard as the settings.
+ * starting a new one, and the running order: skipping, moving and removing whole
+ * songs. Those use the same `localOnly` guard as the settings.
  *
  * Every success answers with the whole queue, so a browser whose event stream
  * is held up by a proxy still sees the result of its own tap.
@@ -97,6 +98,27 @@ export function createQueueRoutes(
 
   api.delete('/people/:id', localOnly, (c) => {
     queue.removePerson(c.req.param('id'))
+    return c.json({ queue: queue.state })
+  })
+
+  // `PUT` for these two, for the reason given at the new party below.
+  api.put('/entries/:id/skip', localOnly, (c) => {
+    const result = queue.skip(c.req.param('id'))
+    return result.ok ? c.json({ queue: queue.state }) : refused(c, result.reason)
+  })
+
+  api.put('/entries/:id/before', localOnly, async (c) => {
+    const { beforeId } = await readBody(c)
+    // Null is a real answer, "last", so a missing field can't be read as one.
+    if (typeof beforeId !== 'string' && beforeId !== null) return malformed(c)
+
+    const result = queue.move(c.req.param('id'), beforeId)
+    return result.ok ? c.json({ queue: queue.state }) : refused(c, result.reason)
+  })
+
+  // Already gone is a success, as it is for leaving a spot.
+  api.delete('/entries/:id', localOnly, (c) => {
+    queue.remove(c.req.param('id'))
     return c.json({ queue: queue.state })
   })
 

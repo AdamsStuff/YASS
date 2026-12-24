@@ -65,7 +65,7 @@ host's machine, not a separate service or account.
   them.
 - **Host-only settings.** Configuration, reload and reindex are only reachable from the host
   machine and fail closed; the web client deliberately has no settings beyond the
-  party's instruments and names.
+  party's instruments and names, and the queue's running order.
 - **Party queue (this fork).** The host says which instruments there are and who is here; anyone
   then signs people up for songs from a phone, or from a shared laptop that asks who each time.
   The queue follows what YARG plays. YASS cannot start a song in YARG, so someone still picks
