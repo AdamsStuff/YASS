@@ -377,6 +377,80 @@
   height: 56px;
 }
 
+/* --- Codes for phones --- */
+.codes {
+  display: flex;
+  gap: 20px;
+}
+.codes > div {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.codes > div > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.codes p {
+  margin: 0;
+}
+.codes svg {
+  flex-shrink: 0;
+  width: 128px;
+  height: auto;
+  border-radius: 12px;
+}
+/* Only where somebody might be waiting for the screen. On a phone it would be
+   asking people to scan the thing in their hand. */
+.phones {
+  display: none;
+}
+.phones h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+}
+@media (min-width: 640px) {
+  .phones {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 20px;
+    border-radius: 22px;
+    background: var(--p-raised);
+  }
+}
+/* Room for it beside the list, where it stays put while the list scrolls. */
+@media (min-width: 980px) {
+  .party-shared {
+    --side: max(20px, calc(50% - 470px));
+    padding-left: var(--side);
+    padding-right: calc(var(--side) + 340px);
+  }
+  .phones {
+    position: fixed;
+    top: 24px;
+    right: max(20px, calc(50vw - 470px));
+    box-sizing: border-box;
+    width: 300px;
+    max-height: calc(100% - 48px);
+    overflow-y: auto;
+  }
+  .phones .codes {
+    flex-direction: column;
+  }
+}
+.wifi-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.wifi-form input {
+  flex: 1 1 200px;
+}
+
 /* --- Home --- */
 .home-head,
 .list-head {
@@ -483,10 +557,6 @@
   font-size: 15px;
   font-style: normal;
   font-weight: 600;
-}
-.arrange {
-  display: flex;
-  gap: 6px;
 }
 
 /* --- Songs in the queue, with their bubbles --- */
@@ -693,6 +763,35 @@ button.bubble-taken:hover .bubble-disc {
 }
 .card[data-over='after']::after {
   inset: auto 0 0;
+}
+
+/* Where a song goes to be removed. Only there while one is being dragged. */
+.bin {
+  position: absolute;
+  inset: 16px 12px max(16px, env(safe-area-inset-bottom));
+  display: none;
+  place-items: center;
+  border: 2px dashed var(--p-soft);
+  border-radius: 14px;
+  background: var(--p-bg);
+  font-size: 18px;
+  font-weight: 700;
+}
+[data-dragging='song'] .bin {
+  display: grid;
+}
+.bin[data-over] {
+  border-color: transparent;
+  background: var(--p-stop);
+}
+/* So that the bin can be read through what is about to go in it. */
+.party:has(.bin[data-over]) .ghost {
+  opacity: 0.08;
+}
+.bottom-ask {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 18px;
 }
 
 /* --- Picking --- */
@@ -903,21 +1002,30 @@ button.bubble-taken:hover .bubble-disc {
   font-size: calc(var(--u) * 2.5);
   line-height: 1.15;
 }
-.tv-join {
-  display: flex;
-  align-items: center;
+.tv .codes > div {
   gap: calc(var(--u) * 2);
 }
-.tv-join svg {
+.tv .codes svg {
   width: calc(var(--u) * 11);
-  height: auto;
   border-radius: calc(var(--u) * 0.8);
 }
-.tv-join p {
-  margin: 0;
-}
-.tv-join strong {
+.tv .codes strong {
   font-size: calc(var(--u) * 2.2);
+}
+.tv .codes-two {
+  gap: calc(var(--u) * 2.4);
+}
+.tv .codes-two > div {
+  gap: calc(var(--u) * 1.2);
+}
+.tv .codes-two svg {
+  width: calc(var(--u) * 9);
+}
+.tv .codes-two strong {
+  font-size: calc(var(--u) * 1.6);
+}
+.tv .codes-two p {
+  font-size: calc(var(--u) * 1.4);
 }
 
 /* Held upright, or in a tall window: one column, sized by the width alone. */

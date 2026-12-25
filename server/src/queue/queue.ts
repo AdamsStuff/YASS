@@ -99,8 +99,9 @@ export function emptyQueue({
   slots = DEFAULT_BAND_SLOTS,
   picks = DEFAULT_PICKS,
   spots = DEFAULT_SPOTS,
-}: Partial<Pick<QueueState, 'slots' | 'picks' | 'spots'>> = {}): QueueState {
-  return { setupDone: false, slots, picks, spots, people: [], entries: [] }
+  wifi = 0,
+}: Partial<Pick<QueueState, 'slots' | 'picks' | 'spots' | 'wifi'>> = {}): QueueState {
+  return { setupDone: false, slots, picks, spots, wifi, people: [], entries: [] }
 }
 
 /**
@@ -410,14 +411,6 @@ export class PartyQueue {
     return true
   }
 
-  /** Let the song behind this one go first, for a band that isn't ready yet. */
-  skip(entryId: string): QueueResult {
-    const { entries } = this.#state
-    const index = entries.findIndex((entry) => entry.id === entryId)
-    // Two along, because `move` puts it *before* what it is given.
-    return this.move(entryId, entries[index + 2]?.id ?? null)
-  }
-
   /**
    * Put a song directly before another, or last when `beforeId` is null.
    *
@@ -452,6 +445,11 @@ export class PartyQueue {
    */
   setUp({ slots, picks, spots }: PartySetup): void {
     this.#setState({ ...this.#state, setupDone: true, slots: { ...slots }, picks, spots })
+  }
+
+  /** Tell every screen that the Wi-Fi changed, without saying what it is. */
+  wifiChanged(isSet: boolean): void {
+    this.#setState({ ...this.#state, wifi: isSet ? this.#state.wifi + 1 : 0 })
   }
 
   /** Clear everything for the next party. The setup probably hasn't changed. */

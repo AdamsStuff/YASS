@@ -358,7 +358,7 @@ describe('the people at the party', () => {
     assert.equal(queue.state.setupDone, true)
     fill('A')
     queue.reset()
-    assert.deepEqual(queue.state, { setupDone: false, ...setUp, people: [], entries: [] })
+    assert.deepEqual(queue.state, { setupDone: false, ...setUp, wifi: 0, people: [], entries: [] })
   })
 })
 
@@ -534,23 +534,11 @@ describe('the host', () => {
     assert.deepEqual(order(), ['A', 'B', 'C'])
   })
 
-  it('skips a song back by one place, and no further than last', () => {
-    const { queue, fill, order } = setup()
-    const [a] = fill('A', 'B', 'C')
-    queue.skip(a!.id)
-    assert.deepEqual(order(), ['B', 'A', 'C'])
-    queue.skip(a!.id)
-    assert.deepEqual(order(), ['B', 'C', 'A'])
-    queue.skip(a!.id)
-    assert.deepEqual(order(), ['B', 'C', 'A'])
-  })
-
   it('will not move the song being played, or anything ahead of it', () => {
     const { queue, fill, order } = setup()
     const [a, b] = fill('A', 'B')
     queue.songStarted(key('A'))
     assert.equal(refused(queue.move(a!.id, null)), 'alreadyPlaying')
-    assert.equal(refused(queue.skip(a!.id)), 'alreadyPlaying')
     assert.equal(refused(queue.move(b!.id, a!.id)), 'alreadyPlaying')
     assert.deepEqual(order(), ['A', 'B'])
   })
@@ -560,7 +548,6 @@ describe('the host', () => {
     const [a] = fill('A', 'B')
     assert.equal(refused(queue.move('nope', a!.id)), 'unknownEntry')
     assert.equal(refused(queue.move(a!.id, 'nope')), 'unknownEntry')
-    assert.equal(refused(queue.skip('nope')), 'unknownEntry')
     assert.deepEqual(order(), ['A', 'B'])
   })
 

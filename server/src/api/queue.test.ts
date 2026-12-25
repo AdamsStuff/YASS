@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
+import { tmpdir } from 'node:os'
+import { join as joinPath } from 'node:path'
 import { beforeEach, describe, it } from 'node:test'
 
 import { INSTRUMENTS, type QueueState, type Song } from '@shared/types.js'
 import { PartyQueue } from '../queue/queue.js'
+import { WifiStore } from '../queue/wifi.js'
 import { createQueueRoutes } from './queue.js'
 
 const song = {
@@ -22,7 +25,7 @@ let api: ReturnType<typeof createQueueRoutes>
 
 beforeEach(() => {
   queue = new PartyQueue()
-  api = createQueueRoutes(queue, (id) => (id === song.id ? song : undefined))
+  api = createQueueRoutes(queue, (id) => (id === song.id ? song : undefined), new WifiStore(joinPath(tmpdir(), `yass-wifi-${process.pid}.json`)))
 })
 
 /** A request from a phone, or from the host's own machine. */
@@ -120,31 +123,50 @@ describe('host only', () => {
     assert.equal(queue.state, before)
   })
 
+  it('gives the Wi-Fi to the house only, and never in the queue', async () => {
+    const home = { name: 'Home', password: 'long enough' }
+    assert.equal((await send('PUT', '/wifi', { wifi: home })).status, 404)
+    assert.equal((await send('PUT', '/wifi', { wifi: { name: 'x', password: 'no' } }, HOST)).status, 400)
+    const saved = await send('PUT', '/wifi', { wifi: home }, HOST)
+    assert.equal(saved.body.queue.wifi, 1)
+    assert.ok(!JSON.stringify(saved.body).includes('long enough'))
+
+    for (const from of [HOST, '192.168.1.20', '::ffff:10.0.0.7', 'fe80::1']) {
+      assert.deepEqual((await send('GET', '/wifi', undefined, from)).body, { wifi: home }, from)
+    }
+    assert.equal((await send('GET', '/wifi', undefined, '203.0.113.9')).status, 404)
+    const tunnel = await api.request(
+      '/wifi',
+      { headers: { 'X-Forwarded-For': '192.168.1.20' } },
+      { incoming: { socket: { remoteAddress: HOST } } },
+    )
+    assert.equal(tunnel.status, 404)
+
+    assert.equal((await send('PUT', '/wifi', { wifi: null }, HOST)).body.queue.wifi, 0)
+  })
+
   it('keeps the running order from phones', async () => {
     const [a, b] = await fill()
     const before = queue.state
-    assert.equal((await send('PUT', `/entries/${a}/skip`)).status, 404)
     assert.equal((await send('PUT', `/entries/${b}/before`, { beforeId: a })).status, 404)
     assert.equal((await send('DELETE', `/entries/${a}`)).status, 404)
     assert.equal(queue.state, before)
   })
 
-  it('lets the host skip, move and remove songs', async () => {
+  it('lets the host move and remove songs', async () => {
     const [a, b, c] = await fill()
     const order = () => queue.state.entries.map((entry) => entry.id)
 
-    assert.equal((await send('PUT', `/entries/${a}/skip`, undefined, HOST)).status, 200)
-    assert.deepEqual(order(), [b, a, c])
     await send('PUT', `/entries/${c}/before`, { beforeId: b }, HOST)
-    assert.deepEqual(order(), [c, b, a])
+    assert.deepEqual(order(), [a, c, b])
     await send('PUT', `/entries/${c}/before`, { beforeId: null }, HOST)
-    assert.deepEqual(order(), [b, a, c])
+    assert.deepEqual(order(), [a, b, c])
     assert.equal((await send('PUT', `/entries/${c}/before`, {}, HOST)).status, 400)
 
     const { body } = await send('DELETE', `/entries/${a}`, undefined, HOST)
     assert.deepEqual((body as { queue: QueueState }).queue.entries.map(({ id }) => id), [b, c])
     assert.equal((await send('DELETE', `/entries/${a}`, undefined, HOST)).status, 200)
-    assert.deepEqual(await send('PUT', `/entries/${a}/skip`, undefined, HOST), {
+    assert.deepEqual(await send('PUT', `/entries/${a}/before`, { beforeId: null }, HOST), {
       status: 404,
       body: { reason: 'unknownEntry' },
     })
