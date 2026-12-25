@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import faviconUrl from '@opensource/base/icons/yarg.png'
 
 import { App } from './App'
+import { PartyApp } from './features/party/PartyApp'
 import { installMock } from './mock'
 import './lib/viewportHeight'
 import './index.css'
@@ -46,6 +47,7 @@ if (!container) throw new Error('Missing #root element')
 
 createRoot(container).render(
   <StrictMode>
-    <App />
+    {/* The demo has no server, so it has no party, only the song browser. */}
+    {import.meta.env.VITE_MOCK === true ? <App /> : <PartyApp />}
   </StrictMode>,
 )

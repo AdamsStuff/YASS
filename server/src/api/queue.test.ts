@@ -47,33 +47,35 @@ async function join(name: string): Promise<string> {
 async function fill(): Promise<string[]> {
   const ann = await join('Ann')
   return ['A', 'B', 'C'].map((id) => {
-    const result = queue.add({ ...song, id, hash: id }, 'guitar5', ann)
+    const result = queue.pick({ ...song, id, hash: id }, ann)
     assert.ok(result.ok)
     return result.entry.id
   })
 }
 
 describe('from any device', () => {
-  it('adds people, queues a song, joins it and leaves it', async () => {
+  it('adds people, picks a song, joins it and leaves it', async () => {
     const ann = await join('Ann')
+    assert.equal((await send('PUT', `/people/${ann}/instrument`, { instrument: 'any' })).status, 200)
+    await send('PUT', `/people/${ann}/instrument`, { instrument: 'guitar' })
     const bob = await join('Bob')
 
-    const added = await send('POST', '/entries', {
-      songId: 'A',
-      instrument: 'guitar5',
-      personId: ann,
-    })
+    const added = await send('POST', '/entries', { songId: 'A', personId: ann })
     assert.equal(added.status, 200)
     const { id } = added.body.queue.entries[0]
 
-    await send('POST', `/entries/${id}/players`, { instrument: 'bass5', personId: bob })
+    await send('POST', `/entries/${id}/players`, { instrument: 'bass', personId: bob })
     const { body } = await send('GET', '/')
     assert.deepEqual((body as QueueState).entries[0]!.players, [
-      { personId: ann, instrument: 'guitar5' },
-      { personId: bob, instrument: 'bass5' },
+      { personId: ann, instrument: 'guitar' },
+      { personId: bob, instrument: 'bass' },
     ])
 
-    await send('DELETE', `/entries/${id}/players/${ann}`)
+    const moved = { entryId: id, instrument: 'guitar', swapWith: ann }
+    assert.equal((await send('PUT', `/entries/${id}/players/${bob}`, moved)).status, 200)
+    assert.equal((await send('PUT', `/entries/${id}/players/${bob}`, { entryId: id })).status, 400)
+
+    await send('DELETE', `/entries/${id}/picks/${ann}`)
     const last = await send('DELETE', `/entries/${id}/players/${bob}`)
     assert.deepEqual(last.body.queue.entries, [])
     assert.equal((await send('DELETE', `/entries/${id}/players/${bob}`)).status, 200)
@@ -82,29 +84,27 @@ describe('from any device', () => {
   it('says why it refused', async () => {
     const ann = await join('Ann')
     const bob = await join('Bob')
-    const ask = (songId: string, instrument: string, personId: string) =>
-      send('POST', '/entries', { songId, instrument, personId })
+    const ask = (songId: string, personId: string) =>
+      send('POST', '/entries', { songId, personId })
 
     assert.deepEqual(await send('POST', '/people', { name: 'ann' }), {
       status: 409,
       body: { reason: 'nameTaken' },
     })
-    assert.deepEqual(await ask('Z', 'guitar5', ann), {
-      status: 404,
-      body: { reason: 'unknownSong' },
-    })
-    await ask('A', 'guitar5', ann)
-    assert.deepEqual(await ask('A', 'guitar5', bob), {
-      status: 409,
-      body: { reason: 'spotTaken' },
-    })
+    assert.deepEqual(await ask('Z', ann), { status: 404, body: { reason: 'unknownSong' } })
+
+    const { id } = (await ask('A', ann)).body.queue.entries[0]
+    const take = (personId: string) =>
+      send('POST', `/entries/${id}/players`, { instrument: 'guitar', personId })
+    assert.equal((await take(ann)).status, 200)
+    assert.deepEqual(await take(bob), { status: 409, body: { reason: 'spotTaken' } })
   })
 
   it('rejects a body it cannot read', async () => {
     assert.equal((await send('POST', '/people')).status, 400)
     assert.equal((await send('POST', '/people', { name: 5 })).status, 400)
     assert.equal(
-      (await send('POST', '/entries', { songId: 'A', instrument: 'kazoo', personId: 'x' })).status,
+      (await send('POST', '/entries/x/players', { instrument: 'kazoo', personId: 'x' })).status,
       400,
     )
   })
@@ -114,7 +114,7 @@ describe('host only', () => {
   it('hides the setup from phones', async () => {
     const ann = await join('Ann')
     const before = queue.state
-    assert.equal((await send('PUT', '/slots', { guitar: 2 })).status, 404)
+    assert.equal((await send('PUT', '/setup', { slots: { guitar: 2 } })).status, 404)
     assert.equal((await send('DELETE', `/people/${ann}`)).status, 404)
     assert.equal((await send('DELETE', '/')).status, 404)
     assert.equal(queue.state, before)
@@ -152,10 +152,12 @@ describe('host only', () => {
 
   it('lets the host set the instruments, remove someone and start over', async () => {
     const ann = await join('Ann')
-    const { body } = await send('PUT', '/slots', { guitar: 2, keys: 1 }, HOST)
+    const { body } = await send('PUT', '/setup', { slots: { guitar: 2, keys: 1 }, picks: 3, spots: 99 }, HOST)
     assert.equal(body.queue.setupDone, true)
     assert.equal(body.queue.slots.guitar, 2)
     assert.equal(body.queue.slots.keys, 1)
+    assert.equal(body.queue.picks, 3)
+    assert.equal(body.queue.spots, 2, 'a limit that makes no sense keeps the default')
 
     await send('DELETE', `/people/${ann}`, undefined, HOST)
     assert.deepEqual(queue.state.people, [])

@@ -312,8 +312,8 @@ export function syncUrl(state: AppState): void {
   window.clearTimeout(syncTimer)
 
   syncTimer = window.setTimeout(() => {
-    const next = `${window.location.pathname}${encodeAppState(state)}`
-    const current = `${window.location.pathname}${window.location.search}`
+    const next = `${window.location.pathname}${encodeAppState(state)}${window.location.hash}`
+    const current = `${window.location.pathname}${window.location.search}${window.location.hash}`
     if (next === current) return
 
     try {

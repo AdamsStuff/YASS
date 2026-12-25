@@ -3,7 +3,7 @@
  *
  * Anyone in the room may sign anyone up or take them off again: people share a
  * laptop, and there are no accounts to check against. What stays with the host
- * is the setup, meaning the instruments, removing people from the party, and
+ * is the setup, meaning the instruments and limits, removing people from the party, and
  * starting a new one, and the running order: skipping, moving and removing whole
  * songs. Those use the same `localOnly` guard as the settings.
  *
@@ -15,7 +15,7 @@ import { Hono, type Context } from 'hono'
 
 import type { QueueRefusal, Song } from '@shared/types.js'
 import type { PartyQueue } from '../queue/queue.js'
-import { isInstrument, parseSlots } from '../queue/store.js'
+import { isInstrument, isUsualInstrument, parseSetup } from '../queue/store.js'
 import { localOnly } from './local.js'
 
 const NOT_FOUND: ReadonlySet<QueueRefusal> = new Set([
@@ -54,24 +54,35 @@ export function createQueueRoutes(
   // --- Anyone ---------------------------------------------------------------
 
   api.post('/people', async (c) => {
-    const { name } = await readBody(c)
+    const { name, instrument } = await readBody(c)
     if (typeof name !== 'string') return malformed(c)
 
-    const result = queue.addPerson(name)
+    const result = queue.addPerson(name, isUsualInstrument(instrument) ? instrument : null)
     if (!result.ok) return refused(c, result.reason)
     return c.json({ person: result.person, queue: queue.state })
   })
 
+  api.put('/people/:id/instrument', async (c) => {
+    const { instrument } = await readBody(c)
+    if (!isUsualInstrument(instrument)) return malformed(c)
+    if (!queue.setInstrument(c.req.param('id'), instrument)) return refused(c, 'unknownPerson')
+    return c.json({ queue: queue.state })
+  })
+
+  /** Pick a song. */
   api.post('/entries', async (c) => {
-    const { songId, instrument, personId } = await readBody(c)
-    if (typeof songId !== 'string' || typeof personId !== 'string' || !isInstrument(instrument)) {
-      return malformed(c)
-    }
+    const { songId, personId } = await readBody(c)
+    if (typeof songId !== 'string' || typeof personId !== 'string') return malformed(c)
 
     const song = findSong(songId)
     if (!song) return refused(c, 'unknownSong')
-    const result = queue.add(song, instrument, personId)
+    const result = queue.pick(song, personId)
     return result.ok ? c.json({ queue: queue.state }) : refused(c, result.reason)
+  })
+
+  api.delete('/entries/:id/picks/:personId', (c) => {
+    queue.unpick(c.req.param('id'), c.req.param('personId'))
+    return c.json({ queue: queue.state })
   })
 
   api.post('/entries/:id/players', async (c) => {
@@ -89,10 +100,25 @@ export function createQueueRoutes(
     return c.json({ queue: queue.state })
   })
 
+  /** Move someone to another spot, trading places with whoever has it. */
+  api.put('/entries/:id/players/:personId', async (c) => {
+    const { entryId, instrument, swapWith } = await readBody(c)
+    if (
+      typeof entryId !== 'string' ||
+      !isInstrument(instrument) ||
+      (swapWith !== null && typeof swapWith !== 'string')
+    ) {
+      return malformed(c)
+    }
+    const to = { entryId, instrument, swapWith }
+    const result = queue.reseat(c.req.param('id'), c.req.param('personId'), to)
+    return result.ok ? c.json({ queue: queue.state }) : refused(c, result.reason)
+  })
+
   // --- The host -------------------------------------------------------------
 
-  api.put('/slots', localOnly, async (c) => {
-    queue.setSlots(parseSlots(await readBody(c)))
+  api.put('/setup', localOnly, async (c) => {
+    queue.setUp(parseSetup(await readBody(c)))
     return c.json({ queue: queue.state })
   })
 

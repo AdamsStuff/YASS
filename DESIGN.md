@@ -371,13 +371,26 @@ The currently playing song over the list, with the **venue wash**: YARG's live s
 lighting, cross-faded at the song's tempo, `screen`-blended and masked off the right side
 where the numbers are. Removed entirely under `prefers-reduced-motion`.
 
-### Party Queue
-Opens from a button at the far end of the now-playing banner: neutral with a count, accent only
-when it is this phone's owner's turn. It arrives in the same sheet as the song detail, at every
-width. Names and instruments are chips, and tapping an instrument is the sign-up. Anything that
-removes someone, or a whole song, asks once first, by turning Imperial Red in place.
-On the host's own computer each song also has **up**, **down** and **remove**, and the next one
-up says **skip** instead of down. Buttons, not dragging: the list moves by itself.
+### Party screens
+The one part of the app that doesn't look like YARG, by choice: guests see it at arm's length, in
+the dark, between songs. It has its own values, in `client/src/features/party/party.css`, and
+none of the token rules below apply there. Its own rules:
+
+- **One home screen.** Set up once, then live on the list of upcoming songs. Everything else is a
+  page you go to and come back from.
+- **A song is a card with a row of bubbles**, one for each spot. Dashed is open, filled is taken,
+  and the bubble is the button. On a phone, tapping an open one is the whole sign-up.
+- **Hold, then drag** to move people, and songs for the host. What's lifted follows the finger, and
+  yellow marks where it would land. Everything it does can also be done by tapping.
+- **Colour does three jobs.** A card takes its cover's colour, blurred and darkened until white
+  text always reads. Each instrument keeps one colour everywhere. Yellow means "tap this" or "this
+  is about you", and nothing else.
+- **Red Hat Display throughout, in sentence case.** No outlines, shadows or uppercase labels.
+- **Controls are 48px or taller**, and anything that removes a person or a song asks once first,
+  by turning red in place.
+- **The TV screen has no buttons and never scrolls.** It is sized by the screen it is on.
+
+The song browser keeps YARG's look, and a party reaches it from **Browse everything**.
 
 ### Art Plate (signature)
 A square slot on Sunken Night with a Selected Blue wash from the top corner. Until real art

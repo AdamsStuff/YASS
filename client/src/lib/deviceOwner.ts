@@ -6,7 +6,8 @@
  * ask every time or everyone after the first person signs up as them.
  *
  * Guessed from the pointer, because touch is a very good sign of a phone, and
- * shown as a switch beside the names, because a touchscreen laptop is not one.
+ * can be changed, on the first screen and on
+ * the owner's page, because a touchscreen laptop is not one.
  */
 
 import { useSyncExternalStore } from 'react'

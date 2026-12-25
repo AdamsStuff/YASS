@@ -11,20 +11,29 @@ import { dirname } from 'node:path'
 
 import {
   INSTRUMENT_GROUPS,
-  INSTRUMENTS,
+  MAX_LIMIT,
   MAX_SLOTS,
   type BandSlots,
-  type InstrumentKey,
+  type InstrumentGroup,
   type Person,
   type QueueEntry,
   type QueuePlayer,
   type QueueState,
+  type UsualInstrument,
 } from '@shared/types.js'
 import { queueFilePath } from '../core/paths.js'
-import { DEFAULT_BAND_SLOTS, emptyQueue, PartyQueue, type PartyQueueOptions } from './queue.js'
+import {
+  DEFAULT_BAND_SLOTS,
+  DEFAULT_PICKS,
+  DEFAULT_SPOTS,
+  emptyQueue,
+  PartyQueue,
+  type PartyQueueOptions,
+  type PartySetup,
+} from './queue.js'
 
 /** Bump when the shape changes in a way `parseQueue` can't read. */
-const FORMAT_VERSION = 1
+const FORMAT_VERSION = 2
 
 export interface OpenQueue {
   queue: PartyQueue
@@ -98,8 +107,10 @@ const isText = (value: unknown): value is string => typeof value === 'string' &&
 const isNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value)
 
-const INSTRUMENT_KEYS: ReadonlySet<unknown> = new Set(INSTRUMENTS.map(({ key }) => key))
-export const isInstrument = (value: unknown): value is InstrumentKey => INSTRUMENT_KEYS.has(value)
+const GROUPS: ReadonlySet<unknown> = new Set(INSTRUMENT_GROUPS)
+export const isInstrument = (value: unknown): value is InstrumentGroup => GROUPS.has(value)
+export const isUsualInstrument = (value: unknown): value is UsualInstrument =>
+  value === 'any' || isInstrument(value)
 
 /**
  * Turn a saved file back into a queue, keeping whatever is usable.
@@ -131,11 +142,22 @@ export function parseQueue(raw: unknown): QueueState {
     entries.push(entries.length === 0 ? entry : { ...entry, startedAt: null })
   }
 
-  return { setupDone: raw.setupDone === true, slots: parseSlots(raw.slots), people, entries }
+  return { setupDone: raw.setupDone === true, ...parseSetup(raw), people, entries }
+}
+
+/** The host's choices from outside, each falling back to its default on its own. */
+export function parseSetup(raw: Raw): PartySetup {
+  const limit = (value: unknown, fallback: number) =>
+    isNumber(value) && Number.isInteger(value) && value >= 1 && value <= MAX_LIMIT ? value : fallback
+  return {
+    slots: parseSlots(raw.slots),
+    picks: limit(raw.picks, DEFAULT_PICKS),
+    spots: limit(raw.spots, DEFAULT_SPOTS),
+  }
 }
 
 /** Slot counts from outside, falling back to the default for any that make no sense. */
-export function parseSlots(raw: unknown): BandSlots {
+function parseSlots(raw: unknown): BandSlots {
   const slots = { ...DEFAULT_BAND_SLOTS }
   if (!isObject(raw)) return slots
   for (const group of INSTRUMENT_GROUPS) {
@@ -148,7 +170,13 @@ export function parseSlots(raw: unknown): BandSlots {
 }
 
 function parsePerson(raw: unknown): Person | null {
-  return isObject(raw) && isText(raw.id) && isText(raw.name) ? { id: raw.id, name: raw.name } : null
+  if (!isObject(raw) || !isText(raw.id) || !isText(raw.name)) return null
+  return {
+    id: raw.id,
+    name: raw.name,
+    instrument: isUsualInstrument(raw.instrument) ? raw.instrument : null,
+    played: isNumber(raw.played) ? raw.played : 0,
+  }
 }
 
 function parseEntry(raw: unknown, people: ReadonlySet<string>): QueueEntry | null {
@@ -159,7 +187,10 @@ function parseEntry(raw: unknown, people: ReadonlySet<string>): QueueEntry | nul
     .map(parsePlayer)
     .filter((player) => player !== null)
     .filter((player) => people.has(player.personId))
-  if (players.length === 0) return null
+  const pickedBy = (Array.isArray(raw.pickedBy) ? raw.pickedBy : []).filter(
+    (id): id is string => typeof id === 'string' && people.has(id),
+  )
+  if (players.length === 0 && pickedBy.length === 0) return null
 
   return {
     id: raw.id,
@@ -170,6 +201,7 @@ function parseEntry(raw: unknown, people: ReadonlySet<string>): QueueEntry | nul
     isMaster: raw.isMaster !== false,
     lengthSeconds: isNumber(raw.lengthSeconds) ? raw.lengthSeconds : null,
     instruments: raw.instruments.filter(isInstrument),
+    pickedBy,
     players,
     startedAt: isNumber(raw.startedAt) ? raw.startedAt : null,
   }

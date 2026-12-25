@@ -231,3 +231,29 @@ describe('a stream that opens and then says nothing', () => {
     assert.deepEqual(heard, [false])
   })
 })
+
+describe('subscribing after the stream is already up', () => {
+  it('hears how things are now, without waiting for the next change', async (t) => {
+    const { events, stream } = await load(t)
+    events.onConnectionChange(() => {})
+    stream().emit('now-playing', '{"playing":false}')
+    stream().emit('now-playing', '{"playing":true}')
+    stream().emit('library', '{}')
+
+    const heard: unknown[] = []
+    events.onConnectionChange((up) => heard.push(up))
+    events.onServerEvent('now-playing', (state) => heard.push(state))
+    events.onServerEvent('library', () => heard.push('library'))
+    assert.deepEqual(heard, [true, { playing: true }])
+  })
+
+  it('hears that it is down, so that it polls', async (t) => {
+    const { events, stream } = await load(t)
+    events.onConnectionChange(() => {})
+    stream().emit('error')
+
+    const heard: boolean[] = []
+    events.onConnectionChange((up) => heard.push(up))
+    assert.deepEqual(heard, [false])
+  })
+})

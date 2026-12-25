@@ -65,9 +65,11 @@ host's machine, not a separate service or account.
   them.
 - **Host-only settings.** Configuration, reload and reindex are only reachable from the host
   machine and fail closed; the web client deliberately has no settings beyond the
-  party's instruments and names, and the queue's running order.
-- **Party queue (this fork).** The host says which instruments there are and who is here; anyone
-  then signs people up for songs from a phone, or from a shared laptop that asks who each time.
+  party's instruments, limits and names, and the queue's running order.
+- **Party queue (this fork).** The host says which instruments there are. Each guest
+  sets up once on a phone (name, instrument, a few songs) and from then on only taps to join
+  songs; a shared laptop works too, and asks who each time. Getting everyone playing, evenly, is
+  the goal, and the app does it without being managed.
   The queue follows what YARG plays. YASS cannot start a song in YARG, so someone still picks
   each one in the game.
 - **No scores.** Score data (stars, medals, stats) is not available and must not be shown.

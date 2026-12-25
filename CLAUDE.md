@@ -137,17 +137,31 @@ This fork's addition, kept in its own files so upstream merges stay easy.
   no I/O). `store.ts` keeps it in `queue.json` beside YASS's `settings.json`. `follow.ts` moves
   it along with `NowPlayingWatcher`. `server/src/api/queue.ts` is `/api/queue`. The whole
   queue goes out as the `queue` event on every change; it is small.
-- **Client:** `client/src/features/queue/`, with `lib/queueStore.ts` for the state and requests
-  and `lib/deviceOwner.ts` for whose phone this is. Nothing about a party is drawn until the
-  server sends a queue, which is why the demo build shows none.
+- **Client:** `client/src/features/party/`, with `lib/queueStore.ts` for the state and requests
+  and `lib/deviceOwner.ts` for whose phone this is. `PartyApp` is what `main.tsx` renders; YASS's
+  own `App` is its `#browse` page, and is handed what the party adds to it as props. The demo
+  build has no server and so renders `App` alone.
+- **A pick and a seat are different things.** `pickedBy` is whose turn a song uses up, `players`
+  is who is on it, and an entry lives while it has either. `PartyQueue.#placeFor` is the fairness:
+  rounds of one song per person, whoever has played least first. Rounds are counted from what is
+  waiting, never stored.
+- **Seats are by instrument group**, not by chart: the limit is the plastic in the room.
 - **People are one list for the room, not an account per phone**, so that a shared laptop can
   sign anyone up. Their ids are not secrets: any device may sign up or remove anyone. Setting
-  the instruments, removing people, starting a new party, and skipping, moving or removing
+  the party up, removing people, starting a new party, and skipping, moving or removing
   whole songs are `localOnly`.
 - **The saved queue may say a song is playing when it ended while the app was closed.**
   `followGame` settles that once `NowPlayingWatcher.firstRead` resolves, because the watcher
   itself only reports changes.
-- `openSpots` lives in `shared/` so the client never offers a spot the server would refuse.
+- **Somebody's usual instrument is an answer given in advance, not a limit.** A pick seats them on
+  it straight away, and the bubbles under the picked song are where they change it. `any` means
+  `bestSpot` chooses: the open instrument with the fewest regulars.
+- **Dragging is a shortcut, never the only way.** `useDrag.ts` reads `data-*` attributes, so a new
+  thing to drag needs markup and a branch in `Home`'s handler. Any device may move anyone, like
+  signing them up; `PartyQueue.reseat` does it in one change, so a refusal moves nobody. Songs drag
+  only for the host.
+- `openSpots` and `bestSpot` live in `shared/` so the client never offers a spot the server would
+  refuse, and lights up the one the server would pick.
 
 ### The tray app
 

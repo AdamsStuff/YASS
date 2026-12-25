@@ -13,10 +13,11 @@ import { useSyncExternalStore } from 'react'
 
 import type {
   BandSlots,
-  InstrumentKey,
+  InstrumentGroup,
   Person,
   QueueRefusal,
   QueueState,
+  UsualInstrument,
 } from '@shared/types'
 import { isConnected, onConnectionChange, onServerEvent } from './events'
 
@@ -90,6 +91,9 @@ const REFUSALS: Record<QueueRefusal, string> = {
   notInSong: 'This song has no part for that instrument.',
   spotTaken: 'Someone just took that spot.',
   alreadyPlaying: 'That song has already started.',
+  outOfPicks: 'That’s all your picks for now. You get another when one of yours plays.',
+  inSongAlready: 'They’re already in that song.',
+  enoughSpots: 'That’s enough upcoming songs on that instrument. Play one first, or try another.',
 }
 
 async function send(
@@ -123,40 +127,53 @@ async function send(
   }
 }
 
+const id = encodeURIComponent
+
 export const addPerson = (name: string) => send('POST', '/people', { name })
+export const setInstrument = (personId: string, instrument: UsualInstrument) =>
+  send('PUT', `/people/${id(personId)}/instrument`, { instrument })
 
-export const queueSong = (songId: string, instrument: InstrumentKey, personId: string) =>
-  send('POST', '/entries', { songId, instrument, personId })
+export const pickSong = (songId: string, personId: string) =>
+  send('POST', '/entries', { songId, personId })
+export const unpickSong = (entryId: string, personId: string) =>
+  send('DELETE', `/entries/${id(entryId)}/picks/${id(personId)}`)
 
-export const joinEntry = (entryId: string, instrument: InstrumentKey, personId: string) =>
-  send('POST', `/entries/${encodeURIComponent(entryId)}/players`, { instrument, personId })
-
+export const joinEntry = (entryId: string, instrument: InstrumentGroup, personId: string) =>
+  send('POST', `/entries/${id(entryId)}/players`, { instrument, personId })
 export const leaveEntry = (entryId: string, personId: string) =>
-  send(
-    'DELETE',
-    `/entries/${encodeURIComponent(entryId)}/players/${encodeURIComponent(personId)}`,
-  )
+  send('DELETE', `/entries/${id(entryId)}/players/${id(personId)}`)
+/** Moves someone to another spot. `swapWith` is who has it now, if anyone. */
+export const reseat = (
+  from: { entryId: string; personId: string },
+  to: { entryId: string; instrument: InstrumentGroup; swapWith: string | null },
+) => send('PUT', `/entries/${id(from.entryId)}/players/${id(from.personId)}`, to)
 
 // The host's own. The server answers 404 to anybody else.
-export const setSlots = (slots: BandSlots) => send('PUT', '/slots', slots)
-export const removePerson = (id: string) => send('DELETE', `/people/${encodeURIComponent(id)}`)
-export const skipEntry = (id: string) => send('PUT', `/entries/${encodeURIComponent(id)}/skip`)
-/** Puts a song directly before another. */
-export const moveEntry = (id: string, beforeId: string) =>
-  send('PUT', `/entries/${encodeURIComponent(id)}/before`, { beforeId })
-export const removeEntry = (id: string) => send('DELETE', `/entries/${encodeURIComponent(id)}`)
+export const setUpParty = (setup: { slots: BandSlots; picks: number; spots: number }) =>
+  send('PUT', '/setup', setup)
+export const removePerson = (personId: string) => send('DELETE', `/people/${id(personId)}`)
+export const skipEntry = (entryId: string) => send('PUT', `/entries/${id(entryId)}/skip`)
+/** Puts a song directly before another, or last. */
+export const moveEntry = (entryId: string, beforeId: string | null) =>
+  send('PUT', `/entries/${id(entryId)}/before`, { beforeId })
+export const removeEntry = (entryId: string) => send('DELETE', `/entries/${id(entryId)}`)
 export const startNewParty = () => send('DELETE', '')
 
 /**
  * Whether this browser is on the computer running the app, which is what
- * decides if it may set the party up and change the running order. Only a hint about what to draw: the
- * server checks every request for itself.
+ * decides if it may set the party up and change the running order, and where
+ * guests should go. Only a hint about what to draw: the server checks every
+ * request for itself.
  */
-export async function isHostBrowser(): Promise<boolean> {
+export async function askHost(): Promise<{ isHost: boolean; guestUrl: string }> {
   try {
     const response = await fetch('/api/capabilities')
-    return ((await response.json()) as { settings?: boolean }).settings === true
+    const answer = (await response.json()) as { settings?: boolean; guestUrl?: string | null }
+    return {
+      isHost: answer.settings === true,
+      guestUrl: answer.guestUrl ?? window.location.origin,
+    }
   } catch {
-    return false
+    return { isHost: false, guestUrl: window.location.origin }
   }
 }
