@@ -5,6 +5,7 @@ import {
   INSTRUMENTS,
   MAX_NAME_LENGTH,
   openSpots,
+  type InstrumentGroup,
   type InstrumentKey,
   type QueueEntry,
   type QueueState,
@@ -40,23 +41,32 @@ function song(id: string, instruments = FULL_BAND, extra: Partial<Song> = {}): S
 const ann = 'Ann'
 const bob = 'Bob'
 const cat = 'Cat'
-const people = [ann, bob, cat].map((name) => ({ id: name, name }))
+const people = [ann, bob, cat].map((name) => ({ id: name, name, instrument: null, played: 0 }))
 
-function setup() {
+function setup(state: Partial<QueueState> = {}) {
   let nextId = 1
   const clock = { ms: 1_000_000 }
+  // Nobody has a usual instrument here, so a pick on its own seats no one, and
+  // one person can queue as much as a test needs.
   const queue = new PartyQueue({
-    initial: { ...emptyQueue(), people },
+    initial: { ...emptyQueue(), picks: 20, people, ...state },
     now: () => clock.ms,
     newId: () => `e${nextId++}`,
   })
+  const add = (what: Song, instrument: InstrumentGroup, who: string) => {
+    const picked = queue.pick(what, who)
+    return picked.ok ? queue.join(picked.entry.id, instrument, who) : picked
+  }
   return {
     queue,
+    add,
+    pick: (who: string, ...ids: string[]) => ids.map((id) => ok(queue.pick(song(id), who))),
     pass: (seconds: number) => void (clock.ms += seconds * 1000),
     order: () => queue.state.entries.map((entry) => entry.songId),
     playing: () => queue.state.entries.find((entry) => entry.startedAt !== null)?.songId ?? null,
-    /** Queue songs A, B, C… each with Ann on guitar. */
-    fill: (...ids: string[]) => ids.map((id) => ok(queue.add(song(id), 'guitar5', ann))),
+    played: () => Object.fromEntries(queue.state.people.map((p) => [p.name, p.played])),
+    /** Queue songs A, B, C… each picked by Ann, on guitar. */
+    fill: (...ids: string[]) => ids.map((id) => ok(add(song(id), 'guitar', ann))),
   }
 }
 
@@ -75,78 +85,187 @@ const lineUp = (entry: QueueEntry | undefined) =>
 
 const key = (id: string) => ({ hash: id, id })
 
-describe('signing up', () => {
-  it('adds songs in the order they were asked for', () => {
-    const { fill, order } = setup()
-    fill('A', 'B', 'C')
-    assert.deepEqual(order(), ['A', 'B', 'C'])
+describe('picking', () => {
+  it('goes round the room, one song each, whatever order people picked in', () => {
+    const { pick, order } = setup()
+    pick(ann, 'A1', 'A2', 'A3')
+    pick(bob, 'B1', 'B2')
+    pick(cat, 'C1')
+    assert.deepEqual(order(), ['A1', 'B1', 'C1', 'A2', 'B2', 'A3'])
   })
 
-  it('joins the waiting entry when the song is already queued', () => {
-    const { queue } = setup()
-    queue.add(song('A'), 'guitar5', ann)
-    queue.add(song('A'), 'drums4', bob)
-    assert.equal(queue.state.entries.length, 1)
-    assert.deepEqual(lineUp(queue.state.entries[0]), ['Ann:guitar5', 'Bob:drums4'])
+  it('puts a latecomer in the round that is on now', () => {
+    const { queue, pick, pass, order } = setup()
+    pick(ann, 'A1', 'A2', 'A3')
+    pick(bob, 'B1', 'B2', 'B3')
+    queue.songStarted(key('A1'))
+    pass(200)
+    queue.songEnded()
+    pick(cat, 'C1', 'C2')
+    assert.deepEqual(order(), ['B1', 'A2', 'C1', 'B2', 'A3', 'C2', 'B3'])
+  })
+
+  it('puts whoever has played less first in a round, but never before the next song', () => {
+    const played = (name: string, count: number) => ({ id: name, name, instrument: null, played: count })
+    const { pick, order } = setup({ people: [played(ann, 4), played(bob, 4), played(cat, 1)] })
+    pick(ann, 'A1', 'A2')
+    pick(bob, 'B1', 'B2')
+    pick(cat, 'C1', 'C2')
+    assert.deepEqual(order(), ['A1', 'C1', 'B1', 'C2', 'A2', 'B2'])
+  })
+
+  it('stays behind the song being played and the one up next', () => {
+    const { queue, pick, order } = setup()
+    pick(ann, 'A1', 'A2', 'A3')
+    queue.songStarted(key('A1'))
+    pick(bob, 'B1')
+    assert.deepEqual(order(), ['A1', 'A2', 'B1', 'A3'])
+  })
+
+  it('queues a song two people picked once, and moves it up', () => {
+    const { queue, pick, order } = setup()
+    pick(ann, 'A1', 'A2', 'X')
+    pick(cat, 'C1', 'C2')
+    pick(bob, 'X')
+    assert.deepEqual(order(), ['A1', 'C1', 'X', 'A2', 'C2'])
+    assert.deepEqual(queue.state.entries[2]!.pickedBy, [ann, bob])
+    pick(bob, 'X')
+    assert.equal(queue.state.entries.length, 5)
   })
 
   it('treats two copies of one chart as the same song', () => {
     const { queue } = setup()
-    queue.add(song('A'), 'guitar5', ann)
-    queue.add(song('A#2', FULL_BAND, { hash: 'A' }), 'drums4', bob)
+    ok(queue.pick(song('A'), ann))
+    ok(queue.pick(song('A#2', FULL_BAND, { hash: 'A' }), bob))
     assert.equal(queue.state.entries.length, 1)
+  })
+
+  it('never moves a song down when someone else picks it too', () => {
+    const { pick, order } = setup()
+    pick(ann, 'A1', 'A2')
+    pick(bob, 'B1', 'A1')
+    assert.deepEqual(order(), ['A1', 'B1', 'A2'])
+  })
+
+  it('stops at the limit, and frees a pick once the song starts', () => {
+    const { queue, pick } = setup({ picks: 2 })
+    pick(ann, 'A1', 'A2')
+    assert.equal(refused(queue.pick(song('A3'), ann)), 'outOfPicks')
+    queue.songStarted(key('A1'))
+    pick(ann, 'A3')
+    pick(bob, 'B1')
+  })
+
+  it('seats the picker on what they usually play, when that is open', () => {
+    const { queue } = setup()
+    queue.setInstrument(ann, 'drums')
+    queue.setInstrument(bob, 'drums')
+    ok(queue.pick(song('A'), ann))
+    ok(queue.pick(song('A'), bob))
+    ok(queue.pick(song('B', ['guitar5']), ann))
+    assert.deepEqual(queue.state.entries.map(lineUp), [['Ann:drums'], []])
+  })
+
+  it('takes a pick back, keeping the song while anyone else wants it', () => {
+    const { queue, pick, order } = setup()
+    const [a, b] = pick(ann, 'A', 'B')
+    ok(queue.join(b!.id, 'bass', bob))
+    assert.equal(queue.unpick(a!.id, ann), true)
+    assert.equal(queue.unpick(b!.id, ann), true)
+    assert.equal(queue.unpick(b!.id, ann), false)
+    assert.deepEqual(order(), ['B'])
+    queue.leave(b!.id, bob)
+    assert.deepEqual(order(), [])
+  })
+
+  it('refuses someone who is not at the party', () => {
+    const { queue } = setup()
+    assert.equal(refused(queue.pick(song('A'), 'Zed')), 'unknownPerson')
   })
 
   it('queues a song again while it is being played', () => {
     const { queue, fill } = setup()
     const [playing] = fill('A')
     queue.songStarted(key('A'))
-    const again = ok(queue.add(song('A'), 'guitar5', bob))
+    const again = ok(queue.pick(song('A'), bob))
     assert.notEqual(again.id, playing!.id)
-    assert.equal(refused(queue.join(playing!.id, 'drums4', bob)), 'alreadyPlaying')
+    assert.equal(refused(queue.join(playing!.id, 'drums', bob)), 'alreadyPlaying')
+  })
+})
+
+describe('joining', () => {
+  it('refuses an instrument the song does not have, or that nobody owns', () => {
+    const { queue, pick } = setup()
+    const [entry] = pick(ann, 'A')
+    assert.equal(refused(queue.join(entry!.id, 'keys', ann)), 'notInSong')
+    const keys = ok(queue.pick(song('K', ['proKeys']), ann))
+    assert.equal(refused(queue.join(keys.id, 'keys', ann)), 'spotTaken')
   })
 
-  it('refuses an instrument the song does not have', () => {
-    const { queue } = setup()
-    assert.equal(refused(queue.add(song('A', ['guitar5']), 'vocals', ann)), 'notInSong')
-    assert.equal(queue.state.entries.length, 0)
+  it('refuses a taken spot', () => {
+    const { queue, fill } = setup()
+    const [entry] = fill('A')
+    assert.equal(refused(queue.join(entry!.id, 'guitar', bob)), 'spotTaken')
   })
 
-  it('refuses a taken spot, counting both kinds of drums as one kit', () => {
-    const { queue } = setup()
-    const entry = ok(queue.add(song('A'), 'drums4', ann))
-    assert.equal(refused(queue.join(entry.id, 'proDrums', bob)), 'spotTaken')
+  it('moves someone who chooses another instrument, unless that is refused', () => {
+    const { queue, fill } = setup()
+    const [entry] = fill('A')
+    ok(queue.join(entry!.id, 'bass', bob))
+    assert.equal(refused(queue.join(entry!.id, 'bass', ann)), 'spotTaken')
+    assert.deepEqual(lineUp(queue.state.entries[0]), ['Ann:guitar', 'Bob:bass'])
+    assert.deepEqual(lineUp(ok(queue.join(entry!.id, 'drums', ann))), ['Ann:drums', 'Bob:bass'])
   })
 
-  it('refuses an instrument nobody owns', () => {
-    const { queue } = setup()
-    assert.equal(refused(queue.add(song('A', ['keys']), 'keys', ann)), 'spotTaken')
+  it('holds one instrument in only so many songs, besides your own picks', () => {
+    const { queue, pick } = setup()
+    const [a, b, c] = pick(ann, 'A', 'B', 'C')
+    ok(queue.join(ok(queue.pick(song('Mine'), bob)).id, 'drums', bob))
+    ok(queue.join(a!.id, 'drums', bob))
+    ok(queue.join(b!.id, 'drums', bob))
+    assert.equal(refused(queue.join(c!.id, 'drums', bob)), 'enoughSpots')
+    ok(queue.join(c!.id, 'bass', bob))
+    ok(queue.join(a!.id, 'drums', bob))
+
+    queue.songStarted(key('A'))
+    ok(queue.join(c!.id, 'drums', bob))
   })
 
-  it('moves a guest who picks a second instrument', () => {
-    const { queue } = setup()
-    const { id } = ok(queue.add(song('A'), 'drums4', ann))
-    assert.deepEqual(lineUp(ok(queue.join(id, 'proDrums', ann))), ['Ann:proDrums'])
-    assert.deepEqual(lineUp(ok(queue.join(id, 'bass5', ann))), ['Ann:bass5'])
+  it('refuses to join an entry that is gone, or as nobody', () => {
+    const { queue, pick } = setup()
+    const [entry] = pick(ann, 'A')
+    assert.equal(refused(queue.join('nope', 'guitar', ann)), 'unknownEntry')
+    assert.equal(refused(queue.join(entry!.id, 'guitar', 'Zed')), 'unknownPerson')
+  })
+})
+
+describe('counting who has played', () => {
+  it('counts everyone in a finished song, and nobody in one that stopped early', () => {
+    const { queue, fill, pass, played } = setup()
+    const [entry] = fill('A')
+    ok(queue.join(entry!.id, 'bass', bob))
+    queue.songStarted(key('A'))
+    pass(20)
+    queue.songEnded()
+    assert.deepEqual(played(), { Ann: 0, Bob: 0, Cat: 0 })
+    queue.songStarted(key('A'))
+    pass(200)
+    queue.songEnded()
+    assert.deepEqual(played(), { Ann: 1, Bob: 1, Cat: 0 })
   })
 
-  it('leaves a guest where they were when the move is refused', () => {
-    const { queue } = setup()
-    const { id } = ok(queue.add(song('A'), 'guitar5', ann))
-    queue.join(id, 'bass5', bob)
-    assert.equal(refused(queue.join(id, 'bass5', ann)), 'spotTaken')
-    assert.deepEqual(lineUp(queue.state.entries[0]), ['Ann:guitar5', 'Bob:bass5'])
-  })
-
-  it('refuses someone who is not at the party', () => {
-    const { queue } = setup()
-    assert.equal(refused(queue.add(song('A'), 'guitar5', 'Zed')), 'unknownPerson')
-    assert.equal(queue.state.entries.length, 0)
-  })
-
-  it('refuses to join an entry that is gone', () => {
-    const { queue } = setup()
-    assert.equal(refused(queue.join('nope', 'guitar5', ann)), 'unknownEntry')
+  it('counts a song restarted after halfway once', () => {
+    const { queue, fill, pass, played } = setup()
+    fill('A')
+    queue.songStarted(key('A'))
+    pass(150)
+    queue.songEnded()
+    pass(5)
+    queue.songStarted(key('A'))
+    assert.equal(played().Ann, 0)
+    pass(200)
+    queue.songEnded()
+    assert.equal(played().Ann, 1)
   })
 })
 
@@ -156,7 +275,7 @@ describe('the people at the party', () => {
     const result = queue.addPerson('  Dee\n')
     assert.ok(result.ok)
     assert.equal(result.person.name, 'Dee')
-    ok(queue.add(song('A'), 'guitar5', result.person.id))
+    ok(queue.pick(song('A'), result.person.id))
   })
 
   it('refuses a blank name, and one already on the list', () => {
@@ -174,67 +293,57 @@ describe('the people at the party', () => {
   it('takes a removed person out of every song, and drops songs left empty', () => {
     const { queue, fill, order } = setup()
     const [, b] = fill('A', 'B')
-    queue.join(b!.id, 'bass5', bob)
+    queue.join(b!.id, 'bass', bob)
     assert.equal(queue.removePerson(ann), true)
     assert.equal(queue.removePerson(ann), false)
     assert.deepEqual(order(), ['B'])
-    assert.deepEqual(lineUp(queue.state.entries[0]), ['Bob:bass5'])
+    assert.deepEqual(lineUp(queue.state.entries[0]), ['Bob:bass'])
   })
 
-  it('starts a new party with the same instruments', () => {
+  it('starts a new party with the same setup', () => {
     const { queue, fill } = setup()
-    const slots = { ...DEFAULT_BAND_SLOTS, guitar: 2 }
-    queue.setSlots(slots)
+    const setUp = { slots: { ...DEFAULT_BAND_SLOTS, guitar: 2 }, picks: 3, spots: 1 }
+    queue.setUp(setUp)
     assert.equal(queue.state.setupDone, true)
     fill('A')
     queue.reset()
-    assert.deepEqual(queue.state, { setupDone: false, slots, people: [], entries: [] })
+    assert.deepEqual(queue.state, { setupDone: false, ...setUp, people: [], entries: [] })
   })
 })
 
 describe('leaving', () => {
-  it('keeps the song while anyone is left, then removes it', () => {
-    const { queue } = setup()
-    const { id } = ok(queue.add(song('A'), 'guitar5', ann))
-    queue.join(id, 'bass5', bob)
-    assert.equal(queue.leave(id, ann), true)
-    assert.deepEqual(lineUp(queue.state.entries[0]), ['Bob:bass5'])
-    assert.equal(queue.leave(id, bob), true)
-    assert.equal(queue.state.entries.length, 0)
-  })
-
-  it('does nothing for someone who is not in the song', () => {
+  it('keeps the song, which is still the pick of whoever chose it', () => {
     const { queue, fill } = setup()
     const [entry] = fill('A')
-    assert.equal(queue.leave(entry!.id, cat), false)
-    assert.equal(queue.leave('nope', ann), false)
-    assert.equal(queue.state.entries.length, 1)
+    assert.equal(queue.leave(entry!.id, ann), true)
+    assert.equal(queue.leave(entry!.id, ann), false)
+    assert.deepEqual(lineUp(queue.state.entries[0]), [])
   })
 })
 
 describe('the instruments in the room', () => {
   it('lists open spots only for what the song and the room both have', () => {
-    const { queue } = setup()
-    const entry = ok(queue.add(song('A', ['guitar5', 'drums4', 'keys']), 'guitar5', ann))
+    const { add } = setup()
+    const entry = ok(add(song('A', ['guitar5', 'drums4', 'keys']), 'guitar', ann))
     assert.deepEqual(openSpots(entry, DEFAULT_BAND_SLOTS), { guitar: 0, drums: 1 })
   })
 
   it('opens another spot in songs already queued when a guitar is added', () => {
     const { queue, fill } = setup()
     const [entry] = fill('A')
-    queue.setSlots({ ...DEFAULT_BAND_SLOTS, guitar: 2 })
-    assert.deepEqual(lineUp(ok(queue.join(entry!.id, 'guitar5', bob))), [
-      'Ann:guitar5',
-      'Bob:guitar5',
+    queue.setUp({ slots: { ...DEFAULT_BAND_SLOTS, guitar: 2 }, picks: 20, spots: 2 })
+    assert.deepEqual(lineUp(ok(queue.join(entry!.id, 'guitar', bob))), [
+      'Ann:guitar',
+      'Bob:guitar',
     ])
   })
 
   it('keeps people signed up when an instrument goes away', () => {
     const { queue, fill } = setup()
     const [entry] = fill('A')
-    queue.setSlots({ ...DEFAULT_BAND_SLOTS, guitar: 0 })
-    assert.deepEqual(lineUp(queue.state.entries[0]), ['Ann:guitar5'])
-    assert.equal(refused(queue.join(entry!.id, 'guitar5', bob)), 'spotTaken')
+    queue.setUp({ slots: { ...DEFAULT_BAND_SLOTS, guitar: 0 }, picks: 20, spots: 2 })
+    assert.deepEqual(lineUp(queue.state.entries[0]), ['Ann:guitar'])
+    assert.equal(refused(queue.join(entry!.id, 'guitar', bob)), 'spotTaken')
   })
 })
 
@@ -307,8 +416,8 @@ describe('following YARG', () => {
   })
 
   it('assumes a length for a chart that gave none', () => {
-    const { queue, order, pass } = setup()
-    queue.add(song('A', FULL_BAND, { lengthSeconds: null }), 'guitar5', ann)
+    const { queue, add, order, pass } = setup()
+    add(song('A', FULL_BAND, { lengthSeconds: null }), 'guitar', ann)
     queue.songStarted(key('A'))
     pass(89)
     queue.songEnded()
@@ -421,27 +530,27 @@ describe('subscribers', () => {
     const seen: QueueState[] = []
     const stop = queue.subscribe((state) => seen.push(state))
 
-    const { id } = ok(queue.add(song('A'), 'guitar5', ann))
-    queue.join(id, 'guitar5', bob)
-    queue.join(id, 'bass5', bob)
+    const { id } = ok(queue.pick(song('A'), ann))
+    queue.join(id, 'keys', bob)
+    queue.join(id, 'bass', bob)
     stop()
     queue.leave(id, bob)
 
     assert.deepEqual(
       seen.map((state) => state.entries[0]!.players.length),
-      [1, 2],
+      [0, 1],
     )
   })
 
   it('do not stop each other when one throws', (t) => {
     t.mock.method(console, 'error', () => {})
-    const { queue, fill } = setup()
+    const { queue, pick } = setup()
     let told = 0
     queue.subscribe(() => {
       throw new Error('broken stream')
     })
     queue.subscribe(() => told++)
-    fill('A')
+    pick(ann, 'A')
     assert.equal(told, 1)
   })
 })

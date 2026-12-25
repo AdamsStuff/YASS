@@ -1,0 +1,675 @@
+/*
+ * The party screens' own look, simpler than YARG's on purpose: guests read this
+ * at arm's length, in the dark, between songs. Colour does three jobs: a song
+ * takes its cover's, an instrument keeps its own, and yellow means "tap this"
+ * or "this is about you". See "Party screens" in DESIGN.md.
+ *
+ * Plain class names under `.party` rather than utilities, so the whole look is
+ * on one page and nothing here can reach the song browser.
+ */
+.party,
+.pick-action,
+.party-link-button {
+  --p-bg: #0b0c10;
+  --p-raised: #1b1d25;
+  --p-pressed: #2c2f3a;
+  --p-text: #fff;
+  --p-soft: #c3c7d2;
+  --p-go: #ffd84d;
+  --p-on-go: #241c00;
+  --p-stop: #c93545;
+  /* One colour for each instrument, the same everywhere, all light enough to
+     carry a dark shape. */
+  --p-guitar: #ff7a6b;
+  --p-bass: #7cc0ff;
+  --p-drums: #ffb84d;
+  --p-keys: #7fe3a1;
+  --p-vocals: #c9a2ff;
+  --p-on-disc: #14161c;
+  font-family: var(--font-display);
+}
+
+.party {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-sizing: border-box;
+  height: 100%;
+  overflow-y: auto;
+  padding: max(24px, env(safe-area-inset-top)) max(20px, calc(50% - 300px)) 0;
+  background: var(--p-bg);
+  color: var(--p-text);
+  font-size: 16px;
+  line-height: 1.35;
+}
+.party > * {
+  flex-shrink: 0;
+}
+.party h1 {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.party h2 {
+  margin: 12px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+.party .soft {
+  margin: 0;
+  color: var(--p-soft);
+}
+.party-center {
+  align-items: center;
+  justify-content: center;
+}
+.party-step {
+  padding-top: max(12vh, 24px);
+  gap: 20px;
+}
+.step-end {
+  margin-top: auto;
+  margin-bottom: 24px;
+}
+.problem {
+  margin: 0;
+  color: var(--p-go);
+}
+.problem:empty {
+  display: none;
+}
+
+/* --- Buttons --- */
+.tap,
+.party-link-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 48px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--p-raised);
+  color: var(--p-text);
+  font: inherit;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tap:hover {
+  background: var(--p-pressed);
+  color: var(--p-text);
+}
+.tap:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.tap-go,
+.tap-go:hover {
+  background: var(--p-go);
+  color: var(--p-on-go);
+}
+.tap-on,
+.tap-on:hover {
+  background: transparent;
+  color: var(--p-go);
+  box-shadow: inset 0 0 0 2px var(--p-go);
+}
+.tap-text {
+  padding: 0 4px;
+  background: none;
+  color: var(--p-soft);
+}
+.party > .tap-text {
+  align-self: center;
+}
+.tap-text:hover {
+  background: none;
+}
+.tap-danger,
+.tap-danger:hover {
+  background: var(--p-stop);
+  color: #fff;
+}
+.party :is(a, button, input, summary):focus-visible {
+  outline: 3px solid var(--p-text);
+  outline-offset: 2px;
+}
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.back {
+  align-self: flex-start;
+  padding: 12px 12px 12px 0;
+  color: var(--p-soft);
+  font-weight: 600;
+}
+
+/* --- Fields --- */
+.party input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 56px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--p-raised);
+  color: var(--p-text);
+  font: inherit;
+  font-size: 18px;
+}
+.party input::placeholder {
+  color: var(--p-soft);
+  opacity: 1;
+}
+.name-form {
+  display: flex;
+  gap: 10px;
+}
+.name-form .tap {
+  height: 56px;
+}
+
+/* --- Home --- */
+.home-head,
+.list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.list-head h2 {
+  margin: 0;
+}
+.home-head nav {
+  display: flex;
+  gap: 8px;
+}
+.home-head {
+  min-height: 56px;
+}
+.now {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--p-raised);
+}
+.now .cover {
+  width: 88px;
+  height: 88px;
+  font-size: 36px;
+  background: var(--p-pressed);
+}
+.now strong {
+  font-size: 22px;
+}
+.party .now-label {
+  color: var(--p-go);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* --- Songs --- */
+.songs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 -12px;
+  padding: 0;
+  list-style: none;
+}
+.song {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px;
+  border: 0;
+  border-radius: 16px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.cover {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+  background: var(--p-raised);
+  color: var(--p-soft);
+  font-size: 24px;
+  font-weight: 800;
+}
+.cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.song-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.song-text strong {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.song-text > span {
+  color: var(--p-soft);
+  font-size: 15px;
+}
+.song-text em {
+  margin-top: 4px;
+  color: var(--p-go);
+  font-size: 15px;
+  font-style: normal;
+  font-weight: 600;
+}
+.arrange {
+  display: flex;
+  gap: 6px;
+}
+
+/* --- Songs in the queue, with their bubbles --- */
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px;
+  border-radius: 20px;
+  background: var(--p-raised);
+}
+/* The song's own cover, blurred until it is only a colour. Darkened enough that
+   white text stays readable on a white cover. */
+.card,
+.now {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.card-glow {
+  position: absolute;
+  inset: -30px;
+  z-index: -1;
+  background: center / cover;
+  filter: blur(20px) saturate(1.5) brightness(0.42);
+}
+.card-mine {
+  box-shadow: inset 0 0 0 2px var(--p-go);
+}
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.card .cover {
+  background: var(--p-pressed);
+}
+.card :is(.song-text > span, .soft, .bubble) {
+  color: #e3e5ec;
+}
+.card .bubble.bubble-ask {
+  color: var(--p-go);
+}
+.card-next {
+  align-self: flex-start;
+  color: var(--p-go);
+  font-weight: 700;
+}
+.card .tap:not(.tap-danger, .tap-text) {
+  background: rgb(255 255 255 / 0.16);
+}
+.card .tap:not(.tap-danger, .tap-text):hover {
+  background: rgb(255 255 255 / 0.26);
+}
+.card button.bubble:hover .bubble-disc {
+  background: rgb(255 255 255 / 0.16);
+}
+.card button.bubble-taken:hover .bubble-disc {
+  background: var(--disc);
+}
+.bubbles {
+  --size: 56px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 4px;
+  width: 100%;
+}
+.bubble {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: calc(var(--size) * 1.7);
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: var(--p-soft);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+button.bubble {
+  cursor: pointer;
+}
+.bubble-disc {
+  box-sizing: border-box;
+  display: block;
+  overflow: hidden;
+  /* Smaller where a big band has to share a small phone. */
+  width: 100%;
+  max-width: var(--size);
+  aspect-ratio: 1;
+  border: 2px dashed currentColor;
+  border-radius: 50%;
+}
+/* YARG's own instrument art, taken as a shape and coloured in. Oversized, so
+   that the ring drawn around each one falls outside the bubble. */
+.bubble-disc > span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: currentColor;
+  mask-mode: luminance;
+  mask-position: center;
+  mask-size: 124%;
+}
+button.bubble:hover .bubble-disc {
+  background: var(--p-pressed);
+}
+.bubble-name {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bubble-taken,
+.bubble-taken .bubble-name {
+  color: var(--p-text);
+}
+.bubble-taken .bubble-disc,
+button.bubble-taken:hover .bubble-disc {
+  border: 0;
+  background: var(--disc);
+  color: var(--p-on-disc);
+}
+.bubble-guitar {
+  --disc: var(--p-guitar);
+}
+.bubble-bass {
+  --disc: var(--p-bass);
+}
+.bubble-drums {
+  --disc: var(--p-drums);
+}
+.bubble-keys {
+  --disc: var(--p-keys);
+}
+.bubble-vocals {
+  --disc: var(--p-vocals);
+}
+.bubble-ask {
+  color: var(--p-go);
+}
+.bubble-mine .bubble-disc {
+  box-shadow: 0 0 0 3px var(--p-text);
+}
+
+/* --- Picking --- */
+.pick-head {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dot {
+  width: 32px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--p-pressed);
+}
+.dot-on {
+  background: var(--p-go);
+}
+.pick {
+  cursor: pointer;
+}
+.pick[aria-pressed='true'] {
+  background: var(--p-raised);
+}
+.pick:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.pick-mark {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--p-raised);
+  font-size: 24px;
+  font-weight: 700;
+}
+.pick[aria-pressed='true'] .pick-mark {
+  background: var(--p-go);
+  color: var(--p-on-go);
+}
+.pick-action {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* --- Host --- */
+.steppers {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.steppers li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.steppers li > span {
+  flex: 1;
+}
+.steppers output {
+  width: 32px;
+  text-align: center;
+  font-size: 20px;
+  font-weight: 700;
+}
+.steppers .tap {
+  width: 52px;
+  padding: 0;
+  font-size: 22px;
+}
+.party summary {
+  padding: 12px 0;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Always in reach of a thumb, whatever the list is doing behind it. */
+.bottom {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  gap: 10px;
+  margin-top: auto;
+  padding: 16px 0 max(16px, env(safe-area-inset-bottom));
+  /* As wide as a highlighted song, which reaches past the text on both sides. */
+  margin-inline: -12px;
+  padding-inline: 12px;
+  background: linear-gradient(transparent, var(--p-bg) 16px);
+}
+.bottom .tap {
+  flex: 1;
+  min-height: 56px;
+  font-size: 18px;
+}
+
+/*
+ * --- The TV ---
+ * Read from a sofa and never scrolled, so everything is sized by the screen and
+ * whatever doesn't fit is cut rather than pushed off the edge.
+ */
+.tv {
+  --u: min(1vw, 1.78vh);
+  display: grid;
+  grid-template: 1fr auto / 1.35fr 1fr;
+  gap: calc(var(--u) * 3) calc(var(--u) * 5);
+  overflow: hidden;
+  padding: calc(var(--u) * 4) calc(var(--u) * 5);
+  font-size: calc(var(--u) * 1.7);
+}
+.tv-main {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+}
+.party .tv-label {
+  margin: 0;
+  color: var(--p-go);
+  font-size: calc(var(--u) * 2);
+  font-weight: 700;
+}
+.tv-main > * {
+  flex-shrink: 0;
+}
+.party .tv-main h1 {
+  margin: calc(var(--u) * 0.6) 0 0;
+  /* The clip below would otherwise take the tails off the last line. */
+  padding-bottom: 0.14em;
+  font-size: calc(var(--u) * 6.4);
+  line-height: 1.02;
+}
+.tv-main h1,
+.tv-list strong {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.tv-artist {
+  margin: 0;
+  color: var(--p-soft);
+  font-size: calc(var(--u) * 2.6);
+}
+.tv .bubbles {
+  flex-wrap: nowrap;
+}
+.tv-main .bubbles {
+  --size: calc(var(--u) * 7.4);
+  gap: calc(var(--u) * 1);
+  margin-top: calc(var(--u) * 3);
+}
+.tv-main .bubble {
+  flex: 0 1 calc(var(--size) * 1.35);
+  gap: calc(var(--u) * 0.8);
+  font-size: calc(var(--u) * 2);
+}
+.tv-list .bubbles {
+  --size: calc(var(--u) * 4.4);
+  gap: calc(var(--u) * 0.6);
+  margin-top: calc(var(--u) * 0.8);
+}
+.tv-list .bubble {
+  flex: 0 1 calc(var(--size) * 1.5);
+  gap: calc(var(--u) * 0.4);
+  font-size: calc(var(--u) * 1.4);
+}
+.tv-list {
+  grid-row: 1 / 3;
+  grid-column: 2;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 2.6);
+  justify-content: center;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tv-list li {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 0.3);
+}
+.tv-list strong {
+  font-size: calc(var(--u) * 2.5);
+  line-height: 1.15;
+}
+.tv-join {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 2);
+}
+.tv-join svg {
+  width: calc(var(--u) * 11);
+  height: auto;
+  border-radius: calc(var(--u) * 0.8);
+}
+.tv-join p {
+  margin: 0;
+}
+.tv-join strong {
+  font-size: calc(var(--u) * 2.2);
+}
+
+/* Held upright, or in a tall window: one column, sized by the width alone. */
+@media (max-aspect-ratio: 1) {
+  .tv {
+    --u: 1.7vw;
+    grid-template: auto 1fr auto / 1fr;
+  }
+  .tv-list {
+    grid-row: auto;
+    grid-column: 1;
+    justify-content: flex-start;
+  }
+}

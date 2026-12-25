@@ -35,15 +35,12 @@ import {
   useState,
   useTransition,
 } from 'react'
-import type { Ref } from 'react'
+import type { ReactNode, Ref } from 'react'
 
 import type { Song } from '@shared/types'
-import { songInstruments } from '@shared/types'
-import { Button, EmptyState, HelperBar, cx } from './ui'
+import { EmptyState, HelperBar, cx } from './ui'
 import type { DifficultyLens } from './lib/difficulty'
 import { formatTitleCredit } from './lib/format'
-import { useDeviceOwner } from './lib/deviceOwner'
-import { isHostBrowser, useQueue } from './lib/queueStore'
 import { useLibrary } from './lib/useLibrary'
 import { SHORT_QUERY, useMediaQuery } from './lib/useMediaQuery'
 import { useNowPlaying } from './lib/useNowPlaying'
@@ -67,10 +64,6 @@ import {
 } from './features/library/filtering'
 import type { Filters, SortDirection, SortKey } from './features/library/filtering'
 import { NowPlayingBar } from './features/nowPlaying/NowPlayingBar'
-import { QueueSheet } from './features/queue/QueueSheet'
-import type { QueueTab } from './features/queue/QueueSheet'
-import { SignUp } from './features/queue/SignUp'
-import { buttonLabel, waitingEntry } from './features/queue/queueView'
 import { PreviewSoundButton, PreviewVolume } from './features/preview/PreviewSound'
 
 /**
@@ -98,7 +91,17 @@ const TWO_PANE_QUERY = '(min-width: 64rem)'
  */
 const COMPACT_CHROME_QUERY = `${SHORT_QUERY} and (pointer: coarse)`
 
-export function App() {
+export interface AppProps {
+  /**
+   * What the party screens add to the browser: a way back at the end of the
+   * banner, and something to do with the selected song. Passed in, so that this
+   * file goes on knowing nothing about parties and merges cleanly.
+   */
+  trailing?: ReactNode
+  songAction?: (song: Song) => ReactNode
+}
+
+export function App({ trailing, songAction }: AppProps = {}) {
   const { library, loading, error } = useLibrary()
   const { nowPlaying, connected, settled } = useNowPlaying()
 
@@ -177,23 +180,6 @@ export function App() {
   const [selection, setSelection] = useState<Selection | null>(
     initial.selectedId === null ? null : { id: initial.selectedId, align: 'center' },
   )
-
-  /** The party. Null until the server has sent one, and in the demo, which has none. */
-  const queue = useQueue()
-  const owner = useDeviceOwner()
-  const [isHost, setIsHost] = useState(false)
-  const [queueTab, setQueueTab] = useState<QueueTab | null>(null)
-
-  useEffect(() => {
-    void isHostBrowser().then(setIsHost)
-  }, [])
-
-  // Ask the host what there is to play on and who is here, once per party. They
-  // can close it and come back; the defaults work until they do.
-  const needsSetup = isHost && queue !== null && !queue.setupDone
-  useEffect(() => {
-    if (needsSetup) setQueueTab('party')
-  }, [needsSetup])
 
   const twoPane = useMediaQuery(TWO_PANE_QUERY)
   const compactChrome = useMediaQuery(COMPACT_CHROME_QUERY)
@@ -453,9 +439,6 @@ export function App() {
   // The helper bar advertises these, so they have to actually work.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      // The queue is a modal over all of this, and takes its own Escape.
-      if (queueTab !== null) return
-
       const target = event.target as HTMLElement | null
       const typing =
         target instanceof HTMLInputElement ||
@@ -565,7 +548,7 @@ export function App() {
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [openPanel, queueTab, selection, visible])
+  }, [openPanel, selection, visible])
 
   const handleRandom = () => {
     if (visible.length === 0) return
@@ -601,19 +584,7 @@ export function App() {
     })
   }
 
-  const signUp =
-    queue !== null && selected !== null ? (
-      <SignUp
-        // A name picked for one song is not an answer for the next.
-        key={selected.id}
-        queue={queue}
-        songId={selected.id}
-        instruments={songInstruments(selected)}
-        entry={waitingEntry(queue, selected)}
-      />
-    ) : null
-
-  const queueButton = queue === null ? null : buttonLabel(queue, owner.personId)
+  const signUp = selected === null ? null : songAction?.(selected)
 
   return (
     <div className="flex h-full flex-col bg-surface">
@@ -639,17 +610,7 @@ export function App() {
         connected={connected}
         settled={settled}
         onSelect={showPlaying}
-        trailing={
-          queueButton ? (
-            <Button
-              tone={queueButton.yours ? 'accent' : 'neutral'}
-              className="shrink-0"
-              onClick={() => setQueueTab('queue')}
-            >
-              {queueButton.text}
-            </Button>
-          ) : null
-        }
+        trailing={trailing}
       />
 
       {/*
@@ -824,24 +785,6 @@ export function App() {
             )}
           />
         </SongDetailSheet>
-      ) : null}
-
-      {queue !== null && queueTab !== null ? (
-        <QueueSheet
-          queue={queue}
-          tab={queueTab}
-          onTabChange={setQueueTab}
-          isHost={isHost}
-          onShowSong={(entry) => {
-            const song = songs.find((candidate) => candidate.id === entry.songId)
-            if (song === undefined) return null
-            return () => {
-              setQueueTab(null)
-              select(song, 'center')
-            }
-          }}
-          onClose={() => setQueueTab(null)}
-        />
       ) : null}
     </div>
   )

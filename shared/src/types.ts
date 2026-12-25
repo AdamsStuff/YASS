@@ -577,6 +577,9 @@ export type BandSlots = Record<InstrumentGroup, number>
 /** More than this of one instrument is a typo, not a party. */
 export const MAX_SLOTS = 8
 
+/** The most the host can set either limit to. */
+export const MAX_LIMIT = 20
+
 export const MAX_NAME_LENGTH = 24
 
 /**
@@ -589,11 +592,16 @@ export const MAX_NAME_LENGTH = 24
 export interface Person {
   id: string
   name: string
+  /** What they usually play, so that joining a song takes one tap. Null until they say. */
+  instrument: InstrumentGroup | null
+  /** Songs played to the end at this party. What "played least" is measured by. */
+  played: number
 }
 
 export interface QueuePlayer {
   personId: string
-  instrument: InstrumentKey
+  /** The group, not the chart: which kind of drums is something the player picks in YARG. */
+  instrument: InstrumentGroup
 }
 
 /**
@@ -610,9 +618,14 @@ export interface QueueEntry {
   artist: string
   isMaster: boolean
   lengthSeconds: number | null
-  /** The instruments this song has a chart for. */
-  instruments: readonly InstrumentKey[]
-  /** In the order they signed up. Never empty. */
+  /** The kinds of instrument this song has a chart for. */
+  instruments: readonly InstrumentGroup[]
+  /**
+   * Whose pick this is; it uses up a turn for each of them. Empty when they
+   * changed their minds after somebody else had joined.
+   */
+  pickedBy: readonly string[]
+  /** In the order they signed up. May be empty while `pickedBy` isn't. */
   players: readonly QueuePlayer[]
   /** Epoch ms when YARG started this song, or null while it waits. */
   startedAt: number | null
@@ -623,6 +636,10 @@ export interface QueueState {
   /** False until the host has said what there is to play on, so the app knows to ask. */
   setupDone: boolean
   slots: Readonly<BandSlots>
+  /** How many songs each person can have waiting at once. */
+  picks: number
+  /** How many upcoming songs one person can hold the same instrument in, besides their own picks. */
+  spots: number
   people: readonly Person[]
   /** The one being played first, if any, then the rest in order. */
   entries: readonly QueueEntry[]
@@ -646,11 +663,10 @@ export type QueueRefusal =
   | 'spotTaken'
   /** The song is already being played, so its line-up is fixed. */
   | 'alreadyPlaying'
-
-/** The instrument group a chart is played on. */
-export function instrumentGroup(instrument: InstrumentKey): InstrumentGroup {
-  return INSTRUMENTS.find(({ key }) => key === instrument)!.group
-}
+  /** This person already has as many songs waiting as the host allows. */
+  | 'outOfPicks'
+  /** This person already holds this instrument in enough upcoming songs. */
+  | 'enoughSpots'
 
 /**
  * How many more people can join, for each instrument group the song has.
@@ -665,15 +681,17 @@ export function openSpots(
   slots: Readonly<BandSlots>,
 ): Partial<Record<InstrumentGroup, number>> {
   const open: Partial<Record<InstrumentGroup, number>> = {}
-  for (const group of new Set(entry.instruments.map(instrumentGroup))) {
+  for (const group of entry.instruments) {
     if (slots[group] === 0) continue
-    const taken = entry.players.filter((p) => instrumentGroup(p.instrument) === group).length
+    const taken = entry.players.filter((player) => player.instrument === group).length
     open[group] = Math.max(0, slots[group] - taken)
   }
   return open
 }
 
-/** The instruments a song has a chart for, in the order they are shown. */
-export function songInstruments(song: Song): InstrumentKey[] {
-  return INSTRUMENTS.map(({ key }) => key).filter((key) => song.difficulties[key] !== null)
+/** The kinds of instrument a song has a chart for, in the order they are shown. */
+export function songGroups(song: Pick<Song, 'difficulties'>): InstrumentGroup[] {
+  return INSTRUMENT_GROUPS.filter((group) =>
+    INSTRUMENTS.some((part) => part.group === group && song.difficulties[part.key] !== null),
+  )
 }

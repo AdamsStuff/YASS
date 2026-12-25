@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, it } from 'node:test'
 
-import type { Song } from '@shared/types.js'
+import { INSTRUMENTS, type Song } from '@shared/types.js'
 import { DEFAULT_BAND_SLOTS, emptyQueue, type PartyQueue } from './queue.js'
 import { openQueue, parseQueue } from './store.js'
 
@@ -16,7 +16,7 @@ const song = (id: string): Song =>
     artist: 'Artist',
     lengthSeconds: 200,
     isMaster: true,
-    difficulties: { guitar5: 3 },
+    difficulties: Object.fromEntries(INSTRUMENTS.map(({ key }) => [key, 3])),
   }) as Song
 
 /** Add Ann to the party and return the new id. */
@@ -48,9 +48,9 @@ describe('openQueue', () => {
   it('brings back the queue, the slots and the song being played', async () => {
     const first = await openQueue(path)
     const ann = addAnn(first.queue)
-    first.queue.setSlots({ ...DEFAULT_BAND_SLOTS, guitar: 2 })
-    first.queue.add(song('A'), 'guitar5', ann)
-    first.queue.add(song('B'), 'guitar5', ann)
+    first.queue.setUp({ slots: { ...DEFAULT_BAND_SLOTS, guitar: 2 }, picks: 7, spots: 3 })
+    first.queue.pick(song('A'), ann)
+    first.queue.pick(song('B'), ann)
     first.queue.songStarted({ hash: 'B', id: 'B' })
     await first.flush()
 
@@ -62,7 +62,7 @@ describe('openQueue', () => {
   it('finishes a song that ended while the app was closed', async () => {
     const first = await openQueue(path, { now: () => 0 })
     const ann = addAnn(first.queue)
-    first.queue.add(song('A'), 'guitar5', ann)
+    first.queue.pick(song('A'), ann)
     first.queue.songStarted({ hash: 'A', id: 'A' })
     await first.flush()
 
@@ -74,7 +74,7 @@ describe('openQueue', () => {
   it('saves the newest state when changes arrive during a write', async () => {
     const { queue, flush } = await openQueue(path)
     const ann = addAnn(queue)
-    for (const id of ['A', 'B', 'C', 'D']) queue.add(song(id), 'guitar5', ann)
+    for (const id of ['A', 'B', 'C', 'D']) queue.pick(song(id), ann)
     await flush()
 
     const saved = JSON.parse(await readFile(path, 'utf8'))
@@ -93,13 +93,13 @@ describe('openQueue', () => {
     const { queue, flush } = await openQueue(path)
 
     const ann = addAnn(queue)
-    queue.add(song('A'), 'guitar5', ann)
+    queue.pick(song('A'), ann)
     await flush()
     assert.notEqual(error.mock.callCount(), 0)
     assert.equal(queue.state.entries.length, 1)
 
     await rm(join(dir, 'config'))
-    queue.add(song('B'), 'guitar5', ann)
+    queue.pick(song('B'), ann)
     await flush()
     assert.equal((await openQueue(path)).queue.state.entries.length, 2)
   })
@@ -122,8 +122,8 @@ describe('parseQueue', () => {
     name: 'Song A',
     artist: 'Artist',
     lengthSeconds: 200,
-    instruments: ['guitar5'],
-    players: [{ personId: 'p', instrument: 'guitar5' }],
+    instruments: ['guitar'],
+    players: [{ personId: 'p', instrument: 'guitar' }],
     startedAt: null,
     ...extra,
   })
@@ -131,7 +131,7 @@ describe('parseQueue', () => {
   it('drops only the entries it cannot use', (t) => {
     t.mock.method(console, 'warn', () => {})
     const { entries } = parseQueue({
-      version: 1,
+      version: 2,
       people,
       entries: [null, entry('1'), entry('2', { players: [] }), entry('1'), entry('3')],
     })
@@ -143,36 +143,45 @@ describe('parseQueue', () => {
 
   it('drops players who are not on the list of people', () => {
     const { entries } = parseQueue({
-      version: 1,
+      version: 2,
       people,
       entries: [
         entry('1', {
           players: [
-            { personId: 'gone', instrument: 'guitar5' },
-            { personId: 'p', instrument: 'guitar5' },
+            { personId: 'gone', instrument: 'guitar' },
+            { personId: 'p', instrument: 'guitar' },
           ],
         }),
       ],
     })
-    assert.deepEqual(entries[0]!.players, [{ personId: 'p', instrument: 'guitar5' }])
+    assert.deepEqual(entries[0]!.players, [{ personId: 'p', instrument: 'guitar' }])
   })
 
   it('lets only the first entry be the one playing', () => {
     const { entries } = parseQueue({
-      version: 1,
+      version: 2,
       people,
       entries: [entry('1'), entry('2', { startedAt: 5 })],
     })
     assert.equal(entries[1]!.startedAt, null)
   })
 
+  it('keeps a song nobody has joined while it is still a pick', () => {
+    const { entries } = parseQueue({
+      version: 2,
+      people,
+      entries: [entry('1', { players: [], pickedBy: ['p', 'gone'] })],
+    })
+    assert.deepEqual(entries[0]!.pickedBy, ['p'])
+  })
+
   it('falls back to the default for a slot count that makes no sense', () => {
-    const { slots } = parseQueue({ version: 1, slots: { guitar: 2, bass: -1, drums: 1.5 } })
+    const { slots } = parseQueue({ version: 2, slots: { guitar: 2, bass: -1, drums: 1.5 } })
     assert.deepEqual(slots, { ...DEFAULT_BAND_SLOTS, guitar: 2 })
   })
 
   it('starts empty from a newer format', (t) => {
     t.mock.method(console, 'warn', () => {})
-    assert.deepEqual(parseQueue({ version: 2, entries: [entry('1')] }).entries, [])
+    assert.deepEqual(parseQueue({ version: 3, entries: [entry('1')] }).entries, [])
   })
 })

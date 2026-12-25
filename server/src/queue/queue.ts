@@ -1,6 +1,11 @@
 /**
  * The party queue: who is playing what, and in which order.
  *
+ * Everyone picks a few songs up front, `#placeFor` mixes them so that turns go
+ * round the room, and the rest of the night is people joining each other's
+ * songs. Two limits keep it even without a referee: how many songs a person can
+ * have waiting, and how many upcoming songs they can hold one instrument in.
+ *
  * Pure state. No HTTP, no disk, no watcher: the clock and the id generator are
  * passed in, every change goes out through `subscribe`, and `store.ts` is just
  * one subscriber. That is what lets the rules below be tested without a server
@@ -19,12 +24,11 @@
 import { randomUUID } from 'node:crypto'
 
 import {
-  instrumentGroup,
   MAX_NAME_LENGTH,
   openSpots,
-  songInstruments,
+  songGroups,
   type BandSlots,
-  type InstrumentKey,
+  type InstrumentGroup,
   type Person,
   type QueueEntry,
   type QueuePlayer,
@@ -39,6 +43,16 @@ export const DEFAULT_BAND_SLOTS: Readonly<BandSlots> = {
   drums: 1,
   keys: 0,
   vocals: 1,
+}
+
+export const DEFAULT_PICKS = 5
+export const DEFAULT_SPOTS = 2
+
+/** What the host decides about the party. */
+export interface PartySetup {
+  slots: BandSlots
+  picks: number
+  spots: number
 }
 
 /**
@@ -79,8 +93,12 @@ export interface PartyQueueOptions {
 export const RESTART_WINDOW_SECONDS = 30
 
 /** What a party starts from, before anybody has touched anything. */
-export function emptyQueue(slots: Readonly<BandSlots> = DEFAULT_BAND_SLOTS): QueueState {
-  return { setupDone: false, slots, people: [], entries: [] }
+export function emptyQueue({
+  slots = DEFAULT_BAND_SLOTS,
+  picks = DEFAULT_PICKS,
+  spots = DEFAULT_SPOTS,
+}: Partial<Pick<QueueState, 'slots' | 'picks' | 'spots'>> = {}): QueueState {
+  return { setupDone: false, slots, picks, spots, people: [], entries: [] }
 }
 
 /**
@@ -98,6 +116,16 @@ export function tidyName(name: string): string {
   // By code point, so the cut can't land in the middle of an emoji.
   return [...oneLine].slice(0, MAX_NAME_LENGTH).join('').trim()
 }
+
+/** Whether anybody still has a stake in this song. */
+const wanted = (entry: QueueEntry) => entry.players.length > 0 || entry.pickedBy.length > 0
+
+/** The entry with one person out of it altogether. */
+const dropped = (entry: QueueEntry, personId: string): QueueEntry => ({
+  ...entry,
+  pickedBy: entry.pickedBy.filter((id) => id !== personId),
+  players: entry.players.filter((player) => player.personId !== personId),
+})
 
 const refuse = (reason: QueueRefusal): Refused => ({ ok: false, reason })
 
@@ -128,7 +156,7 @@ export class PartyQueue {
   // --- People ---------------------------------------------------------------
 
   /** Put someone on the list, whether the host at the start or a latecomer. */
-  addPerson(name: string): PersonResult {
+  addPerson(name: string, instrument: InstrumentGroup | null = null): PersonResult {
     const tidy = tidyName(name)
     if (tidy === '') return refuse('invalidName')
 
@@ -136,12 +164,23 @@ export class PartyQueue {
     const key = tidy.toLowerCase()
     if (people.some((other) => other.name.toLowerCase() === key)) return refuse('nameTaken')
 
-    const person: Person = { id: this.#newId(), name: tidy }
+    const person: Person = { id: this.#newId(), name: tidy, instrument, played: 0 }
     this.#setState({ ...this.#state, people: [...people, person] })
     return { ok: true, person }
   }
 
-  /** Take someone off the list, and out of every song they were in. */
+  /** Change what someone usually plays. Songs they are already in stay as they are. */
+  setInstrument(personId: string, instrument: InstrumentGroup): boolean {
+    const { people } = this.#state
+    if (!people.some((person) => person.id === personId)) return false
+    this.#setState({
+      ...this.#state,
+      people: people.map((person) => (person.id === personId ? { ...person, instrument } : person)),
+    })
+    return true
+  }
+
+  /** Take someone off the list, and out of every song they were in or picked. */
   removePerson(personId: string): boolean {
     const { people, entries } = this.#state
     if (!people.some((person) => person.id === personId)) return false
@@ -149,76 +188,163 @@ export class PartyQueue {
     this.#setState({
       ...this.#state,
       people: people.filter((person) => person.id !== personId),
-      entries: entries
-        .map((entry) => ({
-          ...entry,
-          players: entry.players.filter((player) => player.personId !== personId),
-        }))
-        .filter((entry) => entry.players.length > 0),
+      entries: entries.map((entry) => dropped(entry, personId)).filter(wanted),
     })
     return true
   }
 
-  // --- Signing up -----------------------------------------------------------
+  // --- Picking --------------------------------------------------------------
 
   /**
-   * Queue a song, or join it if it is already waiting.
+   * Pick a song, which queues it and seats the picker on their usual instrument.
    *
-   * The copy being played right now doesn't count: nobody can join that one, so
-   * asking for the song again means playing it again later.
+   * A song somebody else has waiting is queued once and shared. It may move up,
+   * because it now counts as this person's turn too, and never moves down.
+   *
+   * The seat is a convenience, so not getting one is no reason to refuse: the
+   * song may have no part for them, or somebody else may be on it already.
+   *
+   * The copy being played right now doesn't count as waiting: nobody can join
+   * that one, so asking for the song again means playing it again later.
    */
-  add(song: Song, instrument: InstrumentKey, personId: string): QueueResult {
+  pick(song: Song, personId: string): QueueResult {
+    const person = this.#state.people.find(({ id }) => id === personId)
+    if (!person) return refuse('unknownPerson')
+
     const waiting = this.#state.entries.find(
       (entry) => entry.startedAt === null && sameSong(entry, song),
     )
-    if (waiting) return this.join(waiting.id, instrument, personId)
-
-    return this.#seat(
-      {
-        id: this.#newId(),
-        songId: song.id,
-        hash: song.hash,
-        name: song.name,
-        artist: song.artist,
-        isMaster: song.isMaster,
-        lengthSeconds: song.lengthSeconds,
-        instruments: songInstruments(song),
-        players: [],
-        startedAt: null,
-      },
-      instrument,
-      personId,
+    if (waiting?.pickedBy.includes(personId)) return { ok: true, entry: waiting }
+    const picked = this.#state.entries.filter(
+      (entry) => entry.startedAt === null && entry.pickedBy.includes(personId),
     )
+    if (picked.length >= this.#state.picks) return refuse('outOfPicks')
+
+    const entry: QueueEntry = waiting ?? {
+      id: this.#newId(),
+      songId: song.id,
+      hash: song.hash,
+      name: song.name,
+      artist: song.artist,
+      isMaster: song.isMaster,
+      lengthSeconds: song.lengthSeconds,
+      instruments: songGroups(song),
+      pickedBy: [],
+      players: [],
+      startedAt: null,
+    }
+    let mine: QueueEntry = { ...entry, pickedBy: [...entry.pickedBy, personId] }
+    const seated = mine.players.some((player) => player.personId === personId)
+    if (!seated && person.instrument && openSpots(mine, this.#state.slots)[person.instrument]) {
+      mine = { ...mine, players: [...mine.players, { personId, instrument: person.instrument }] }
+    }
+
+    const place = this.#placeFor(person)
+    const { entries } = this.#state
+    const now = waiting ? entries.indexOf(waiting) : Infinity
+    this.#setEntries(
+      now <= place
+        ? entries.map((other) => (other === waiting ? mine : other))
+        : entries.toSpliced(place, 0, mine).filter((other) => other !== waiting),
+    )
+    return { ok: true, entry: mine }
+  }
+
+  /** Take a pick back, and its seat. The song stays if anyone else wants it. */
+  unpick(entryId: string, personId: string): boolean {
+    const entry = this.#find(entryId)
+    if (!entry?.pickedBy.includes(personId) || entry.startedAt !== null) return false
+    this.#replace(entry, dropped(entry, personId))
+    return true
   }
 
   /**
-   * Take a spot in a queued song.
+   * Where this person's next pick goes.
    *
-   * A person has one spot per song, so picking a second instrument moves them.
-   * If that move is refused they keep the spot they had.
+   * Songs are in rounds: everyone's first waiting song, then everyone's second,
+   * and so on, so nobody's picks bunch up however early they chose them. Inside
+   * a round, whoever has played less goes first. A latecomer therefore lands in
+   * the round that is on now rather than at the end of the night.
+   *
+   * Counted from what is waiting instead of being stored, so it stays right
+   * after songs are played, skipped or taken back. Songs already queued are
+   * only ever pushed along by one, and the one that is up next not even that:
+   * its band may already be holding their instruments.
    */
-  join(entryId: string, instrument: InstrumentKey, personId: string): QueueResult {
+  #placeFor(person: Person): number {
+    const { entries, people } = this.#state
+    const played = new Map(people.map(({ id, played }) => [id, played]))
+    const seen = new Map<string, number>()
+    const waiting = entries.filter((entry) => entry.startedAt === null)
+    const round = 1 + waiting.filter((entry) => entry.pickedBy.includes(person.id)).length
+
+    let place = entries.length
+    entries.forEach((entry, index) => {
+      if (entry.startedAt !== null || entry.pickedBy.length === 0) return
+      for (const id of entry.pickedBy) seen.set(id, (seen.get(id) ?? 0) + 1)
+      const itsRound = Math.min(...entry.pickedBy.map((id) => seen.get(id)!))
+      const itsPlayed = Math.min(...entry.pickedBy.map((id) => played.get(id) ?? 0))
+      const goesAfter = itsRound > round || (itsRound === round && itsPlayed > person.played)
+      if (goesAfter && place === entries.length) place = index
+    })
+
+    const upNext = entries.findIndex((entry) => entry.startedAt === null)
+    return upNext === -1 ? place : Math.max(place, upNext + 1)
+  }
+
+  // --- Joining --------------------------------------------------------------
+
+  /**
+   * Take a spot in a waiting song, or move to another one in it.
+   *
+   * If a move is refused they keep the spot they had. The limit on holding one
+   * instrument leaves out a person's own picks, which the mix has already
+   * spread through the night.
+   */
+  join(entryId: string, instrument: InstrumentGroup, personId: string): QueueResult {
     const entry = this.#find(entryId)
     if (!entry) return refuse('unknownEntry')
     if (entry.startedAt !== null) return refuse('alreadyPlaying')
-    return this.#seat(entry, instrument, personId)
+    if (!this.#state.people.some((person) => person.id === personId)) return refuse('unknownPerson')
+    if (!entry.instruments.includes(instrument)) return refuse('notInSong')
+
+    const others = entry.players.filter((player) => player.personId !== personId)
+    if (!openSpots({ ...entry, players: others }, this.#state.slots)[instrument]) {
+      return refuse('spotTaken')
+    }
+    const held = this.#state.entries.filter(
+      (other) =>
+        other !== entry &&
+        other.startedAt === null &&
+        !other.pickedBy.includes(personId) &&
+        other.players.some((p) => p.personId === personId && p.instrument === instrument),
+    )
+    if (!entry.pickedBy.includes(personId) && held.length >= this.#state.spots) {
+      return refuse('enoughSpots')
+    }
+
+    const player: QueuePlayer = { personId, instrument }
+    const index = entry.players.findIndex((other) => other.personId === personId)
+    const seated: QueueEntry = {
+      ...entry,
+      players: index === -1 ? [...others, player] : entry.players.with(index, player),
+    }
+    this.#replace(entry, seated)
+    return { ok: true, entry: seated }
   }
 
   /**
-   * Give up a spot. The song goes too when nobody is left to play it.
+   * Give up a spot. The song stays while it is still somebody's pick.
    *
    * False when there was no spot to give up, which a double tap makes ordinary.
    */
   leave(entryId: string, personId: string): boolean {
     const entry = this.#find(entryId)
     if (!entry?.players.some((player) => player.personId === personId)) return false
-
-    const players = entry.players.filter((player) => player.personId !== personId)
-    this.#setEntries(
-      players.length === 0
-        ? this.#without(entryId)
-        : this.#state.entries.map((other) => (other === entry ? { ...entry, players } : other)),
-    )
+    this.#replace(entry, {
+      ...entry,
+      players: entry.players.filter((player) => player.personId !== personId),
+    })
     return true
   }
 
@@ -266,18 +392,18 @@ export class PartyQueue {
   }
 
   /**
-   * Change what the room has to play on.
+   * Change what the room has to play on, and how much each person can ask for.
    *
    * People already signed up keep their spots even if there is no longer room
    * for them; sorting that out is a conversation, not something to do silently.
    */
-  setSlots(slots: BandSlots): void {
-    this.#setState({ ...this.#state, setupDone: true, slots: { ...slots } })
+  setUp({ slots, picks, spots }: PartySetup): void {
+    this.#setState({ ...this.#state, setupDone: true, slots: { ...slots }, picks, spots })
   }
 
-  /** Clear everything for the next party. The instruments probably haven't changed. */
+  /** Clear everything for the next party. The setup probably hasn't changed. */
   reset(): void {
-    this.#setState(emptyQueue(this.#state.slots))
+    this.#setState(emptyQueue(this.#state))
   }
 
   // --- The game -------------------------------------------------------------
@@ -310,6 +436,8 @@ export class PartyQueue {
       ? this.#stillHere(finished.entry)
       : this.#state.entries.find((other) => sameSong(other, song))
     if (!entry) return
+    // It counted as played when it seemed to be over, and it wasn't.
+    if (restarted) this.#countPlayed(entry, -1)
     this.#setEntries([{ ...entry, startedAt: this.#now() }, ...this.#without(entry.id)])
   }
 
@@ -335,6 +463,7 @@ export class PartyQueue {
 
     if (elapsedSeconds >= lengthSeconds * FINISHED_FRACTION) {
       this.#finished = { entry: waiting, at: this.#now() }
+      this.#countPlayed(playing, 1)
       this.#setEntries(rest)
     } else {
       this.#setEntries([waiting, ...rest])
@@ -343,36 +472,34 @@ export class PartyQueue {
 
   // --------------------------------------------------------------------------
 
-  /** Put someone in an entry, adding the entry to the end if it is new. */
-  #seat(entry: QueueEntry, instrument: InstrumentKey, personId: string): QueueResult {
-    if (!this.#state.people.some((person) => person.id === personId)) return refuse('unknownPerson')
-    if (!entry.instruments.includes(instrument)) return refuse('notInSong')
-
-    const others = entry.players.filter((player) => player.personId !== personId)
-    const open = openSpots({ ...entry, players: others }, this.#state.slots)
-    if (!open[instrumentGroup(instrument)]) return refuse('spotTaken')
-
-    const player: QueuePlayer = { personId, instrument }
-    const index = entry.players.findIndex((other) => other.personId === personId)
-    const seated: QueueEntry = {
-      ...entry,
-      players: index === -1 ? [...others, player] : entry.players.with(index, player),
-    }
-
-    const { entries } = this.#state
+  /** Swap one entry for its newer self, or drop it when nobody wants it any more. */
+  #replace(entry: QueueEntry, next: QueueEntry): void {
     this.#setEntries(
-      entries.includes(entry)
-        ? entries.map((other) => (other === entry ? seated : other))
-        : [...entries, seated],
+      wanted(next)
+        ? this.#state.entries.map((other) => (other === entry ? next : other))
+        : this.#without(entry.id),
     )
-    return { ok: true, entry: seated }
+  }
+
+  #countPlayed(entry: QueueEntry, change: 1 | -1): void {
+    const ids = new Set(entry.players.map((player) => player.personId))
+    this.#state = {
+      ...this.#state,
+      people: this.#state.people.map((person) =>
+        ids.has(person.id) ? { ...person, played: person.played + change } : person,
+      ),
+    }
   }
 
   /** The entry without anyone the host has since removed, or undefined if that is everyone. */
   #stillHere(entry: QueueEntry): QueueEntry | undefined {
     const known = new Set(this.#state.people.map((person) => person.id))
-    const players = entry.players.filter((player) => known.has(player.personId))
-    return players.length === 0 ? undefined : { ...entry, players }
+    const left = {
+      ...entry,
+      pickedBy: entry.pickedBy.filter((id) => known.has(id)),
+      players: entry.players.filter((player) => known.has(player.personId)),
+    }
+    return wanted(left) ? left : undefined
   }
 
   #find(entryId: string): QueueEntry | undefined {

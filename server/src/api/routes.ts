@@ -13,6 +13,7 @@ import type { ServerStatus, Settings } from '@shared/types.js'
 import type { AppState } from '../state.js'
 import { canFetchFfmpeg, FFMPEG_INSTALL_HINT } from '../media/ffmpeg.js'
 import { isArtSize } from '../media/store.js'
+import { lanAddresses } from '../core/net.js'
 import { serveFile } from '../static.js'
 import { isLocalRequest, localOnly } from './local.js'
 import { createQueueRoutes } from './queue.js'
@@ -40,10 +41,19 @@ export function createApiRoutes(state: AppState, binding: Binding): Hono {
    *
    * The client asks first so it can decide whether to render a settings tab at
    * all, rather than showing one that 404s.
+   *
+   * The host also hears where guests should go, for the QR code on the party's
+   * TV screen: its own browser is at `localhost`, which is no use to a phone.
+   * Everybody else already has an address that works, and a guest coming
+   * through a public one has no business learning the LAN's.
    */
   api.get('/capabilities', (c) => {
     c.header('Cache-Control', 'no-store')
-    return c.json({ settings: isLocalRequest(c) })
+    if (!isLocalRequest(c)) return c.json({ settings: false })
+
+    const everywhere = binding.host === '0.0.0.0' || binding.host === '::'
+    const lan = everywhere ? lanAddresses(binding.port)[0]?.url : undefined
+    return c.json({ settings: true, guestUrl: state.settings.publicUrl || (lan ?? null) })
   })
 
   /**

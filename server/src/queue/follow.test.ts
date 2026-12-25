@@ -33,8 +33,9 @@ const entry = (startedAt: number | null): QueueEntry => ({
   artist: 'Artist',
   isMaster: true,
   lengthSeconds: 200,
-  instruments: ['guitar5'],
-  players: [{ personId: 'p', instrument: 'guitar5' }],
+  instruments: ['guitar'],
+  pickedBy: ['p'],
+  players: [{ personId: 'p', instrument: 'guitar' }],
   startedAt,
 })
 

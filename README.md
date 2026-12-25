@@ -38,19 +38,32 @@ folder** to the folder that contains `songcache.bin`.
 
 ### Run a party queue
 
-This fork adds a queue, so people can sign up for songs and see when they're up.
+This fork adds a party queue. Everyone picks a few songs, YASS mixes them so that turns go round
+the room, and people join each other's songs with a tap.
 
 1. On the computer that runs YARG, open YASS in a browser from the popover. It asks which
-   instruments you have, how many of each, and who's there. You can change this at any time
-   from **Queue** > **Party**.
-1. People sign up on their own phones, or on a laptop you leave open on the page. Pick a song,
-   then a name, then an instrument. A phone remembers its owner and skips the name.
+   instruments you have and how many of each. You can change this at any time from **Set up**.
+1. Open the **TV screen** from the same page, on a TV or a spare laptop. It shows who's on, who's
+   next, and a QR code for joining.
+1. Guests scan the code, type their name, tap what they play, and pick 5 songs. After that, their
+   phone opens to the list of upcoming songs. To join one, tap an empty bubble.
 1. Start each song in YARG yourself. YASS can't do that for you, but it sees which song is
    playing, marks it in the queue, and takes it off when it ends. A song that stops before
    halfway stays at the front, in case you restarted it.
 
-On the computer that runs YARG, each song in the queue also has buttons to skip it, move it up or
-down, or remove it.
+To share one laptop, choose **This is a laptop everyone shares**. It then asks who's joining each
+time.
+
+YASS keeps it even by itself:
+
+- Songs go one per person per round. In each round, whoever has played least goes first, so
+  latecomers don't wait until the end.
+- Each person can have 5 songs waiting, and gets another pick when one of theirs plays.
+- Each person can hold the same instrument in 2 upcoming songs, besides their own picks.
+- The TV and shared laptop name someone who hasn't played much beside each open spot.
+
+You can change both numbers in **Set up** > **Keep it fair**. On the computer that runs YARG, you
+can also skip, move or remove songs with **Change order**.
 
 Anyone who can open the page can add or remove sign-ups. Only that computer can change the order.
 
