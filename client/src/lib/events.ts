@@ -34,6 +34,15 @@ type Listener<T> = (payload: T) => void
 const listeners = new Map<string, Set<Listener<never>>>()
 const connectionListeners = new Set<Listener<boolean>>()
 
+/**
+ * The last of each event that describes how things are, for whoever subscribes
+ * late. The server sends these as a stream opens and then only on a change, so
+ * a page opened from another one would otherwise wait for the next song to find
+ * out what is playing. `library` is not one: it says "go and fetch".
+ */
+const latest = new Map<string, unknown>()
+const SNAPSHOTS: ReadonlySet<string> = new Set(['now-playing', 'venue', 'queue'])
+
 let source: EventSource | null = null
 /**
  * Null until the stream has first come up or failed, so that failing on the
@@ -74,9 +83,6 @@ export function isConnected(): boolean {
 }
 
 function dispatch(event: string, raw: string): void {
-  const handlers = listeners.get(event)
-  if (handlers === undefined || handlers.size === 0) return
-
   let payload: unknown
   try {
     payload = JSON.parse(raw)
@@ -85,7 +91,8 @@ function dispatch(event: string, raw: string): void {
     return
   }
 
-  for (const handler of handlers) (handler as Listener<unknown>)(payload)
+  if (SNAPSHOTS.has(event)) latest.set(event, payload)
+  for (const handler of listeners.get(event) ?? []) (handler as Listener<unknown>)(payload)
 }
 
 function open(): void {
@@ -134,6 +141,7 @@ function closeIfIdle(): void {
   source = null
   // Nobody is left to tell; the next subscriber starts from "not yet known".
   connected = null
+  latest.clear()
 }
 
 /** Subscribe to one server event type. Returns an unsubscribe function. */
@@ -141,6 +149,7 @@ export function onServerEvent<T>(event: string, listener: Listener<T>): () => vo
   const handlers = listeners.get(event) ?? new Set()
   handlers.add(listener as Listener<never>)
   listeners.set(event, handlers)
+  if (latest.has(event)) listener(latest.get(event) as T)
   open()
 
   return () => {
@@ -149,9 +158,10 @@ export function onServerEvent<T>(event: string, listener: Listener<T>): () => vo
   }
 }
 
-/** Subscribe to stream up/down transitions. */
+/** Subscribe to stream up/down transitions, starting with which it is, if that is known. */
 export function onConnectionChange(listener: Listener<boolean>): () => void {
   connectionListeners.add(listener)
+  if (connected !== null) listener(connected)
   open()
 
   return () => {
