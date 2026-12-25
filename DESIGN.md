@@ -375,7 +375,9 @@ where the numbers are. Removed entirely under `prefers-reduced-motion`.
 Opens from a button at the far end of the now-playing banner: neutral with a count, accent only
 when it is this phone's owner's turn. It arrives in the same sheet as the song detail, at every
 width. Names and instruments are chips, and tapping an instrument is the sign-up. Anything that
-removes someone asks once first, by turning Imperial Red in place.
+removes someone, or a whole song, asks once first, by turning Imperial Red in place.
+On the host's own computer each song also has **up**, **down** and **remove**, and the next one
+up says **skip** instead of down. Buttons, not dragging: the list moves by itself.
 
 ### Art Plate (signature)
 A square slot on Sunken Night with a Selected Blue wash from the top corner. Until real art

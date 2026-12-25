@@ -49,7 +49,10 @@ This fork adds a queue, so people can sign up for songs and see when they're up.
    playing, marks it in the queue, and takes it off when it ends. A song that stops before
    halfway stays at the front, in case you restarted it.
 
-Anyone who can open the page can add or remove sign-ups.
+On the computer that runs YARG, each song in the queue also has buttons to skip it, move it up or
+down, or remove it.
+
+Anyone who can open the page can add or remove sign-ups. Only that computer can change the order.
 
 ### Guests who aren't on your network
 

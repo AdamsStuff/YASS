@@ -43,6 +43,16 @@ async function join(name: string): Promise<string> {
   return body.person.id
 }
 
+/** Three songs in the queue, by entry id. */
+async function fill(): Promise<string[]> {
+  const ann = await join('Ann')
+  return ['A', 'B', 'C'].map((id) => {
+    const result = queue.add({ ...song, id, hash: id }, 'guitar5', ann)
+    assert.ok(result.ok)
+    return result.entry.id
+  })
+}
+
 describe('from any device', () => {
   it('adds people, queues a song, joins it and leaves it', async () => {
     const ann = await join('Ann')
@@ -108,6 +118,36 @@ describe('host only', () => {
     assert.equal((await send('DELETE', `/people/${ann}`)).status, 404)
     assert.equal((await send('DELETE', '/')).status, 404)
     assert.equal(queue.state, before)
+  })
+
+  it('keeps the running order from phones', async () => {
+    const [a, b] = await fill()
+    const before = queue.state
+    assert.equal((await send('PUT', `/entries/${a}/skip`)).status, 404)
+    assert.equal((await send('PUT', `/entries/${b}/before`, { beforeId: a })).status, 404)
+    assert.equal((await send('DELETE', `/entries/${a}`)).status, 404)
+    assert.equal(queue.state, before)
+  })
+
+  it('lets the host skip, move and remove songs', async () => {
+    const [a, b, c] = await fill()
+    const order = () => queue.state.entries.map((entry) => entry.id)
+
+    assert.equal((await send('PUT', `/entries/${a}/skip`, undefined, HOST)).status, 200)
+    assert.deepEqual(order(), [b, a, c])
+    await send('PUT', `/entries/${c}/before`, { beforeId: b }, HOST)
+    assert.deepEqual(order(), [c, b, a])
+    await send('PUT', `/entries/${c}/before`, { beforeId: null }, HOST)
+    assert.deepEqual(order(), [b, a, c])
+    assert.equal((await send('PUT', `/entries/${c}/before`, {}, HOST)).status, 400)
+
+    const { body } = await send('DELETE', `/entries/${a}`, undefined, HOST)
+    assert.deepEqual((body as { queue: QueueState }).queue.entries.map(({ id }) => id), [b, c])
+    assert.equal((await send('DELETE', `/entries/${a}`, undefined, HOST)).status, 200)
+    assert.deepEqual(await send('PUT', `/entries/${a}/skip`, undefined, HOST), {
+      status: 404,
+      body: { reason: 'unknownEntry' },
+    })
   })
 
   it('lets the host set the instruments, remove someone and start over', async () => {

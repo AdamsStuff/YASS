@@ -140,11 +140,16 @@ export const leaveEntry = (entryId: string, personId: string) =>
 // The host's own. The server answers 404 to anybody else.
 export const setSlots = (slots: BandSlots) => send('PUT', '/slots', slots)
 export const removePerson = (id: string) => send('DELETE', `/people/${encodeURIComponent(id)}`)
+export const skipEntry = (id: string) => send('PUT', `/entries/${encodeURIComponent(id)}/skip`)
+/** Puts a song directly before another. */
+export const moveEntry = (id: string, beforeId: string) =>
+  send('PUT', `/entries/${encodeURIComponent(id)}/before`, { beforeId })
+export const removeEntry = (id: string) => send('DELETE', `/entries/${encodeURIComponent(id)}`)
 export const startNewParty = () => send('DELETE', '')
 
 /**
  * Whether this browser is on the computer running the app, which is what
- * decides if it may set the party up. Only a hint about what to draw: the
+ * decides if it may set the party up and change the running order. Only a hint about what to draw: the
  * server checks every request for itself.
  */
 export async function isHostBrowser(): Promise<boolean> {

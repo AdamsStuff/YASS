@@ -5,7 +5,7 @@
  * whose turn it is, and then put it away.
  */
 
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 
 import {
   INSTRUMENT_GROUPS,
@@ -21,8 +21,11 @@ import { ArtistName, SongTitle } from '../../ui/library'
 import { LENS_LABELS } from '../../lib/difficulty'
 import {
   leaveEntry,
+  moveEntry,
+  removeEntry,
   removePerson,
   setSlots,
+  skipEntry,
   startNewParty,
   type Problem,
 } from '../../lib/queueStore'
@@ -44,7 +47,7 @@ export function QueueSheet({
   queue: QueueState
   tab: QueueTab
   onTabChange: (tab: QueueTab) => void
-  /** On the computer running the app, where the party can be set up. */
+  /** On the computer running the app, where the party is set up and the order changed. */
   isHost: boolean
   /** Opens a queued song's details, or null when the library no longer has it. */
   onShowSong: (entry: QueueEntry) => (() => void) | null
@@ -68,7 +71,7 @@ export function QueueSheet({
     >
       <div className="px-[25px] pt-[15px] short:px-[15px] short:pt-[5px]">
         {tab === 'queue' ? (
-          <Entries queue={queue} onShowSong={onShowSong} />
+          <Entries queue={queue} isHost={isHost} onShowSong={onShowSong} />
         ) : (
           <Party queue={queue} isHost={isHost} onDone={onClose} />
         )}
@@ -81,9 +84,11 @@ export function QueueSheet({
 
 function Entries({
   queue,
+  isHost,
   onShowSong,
 }: {
   queue: QueueState
+  isHost: boolean
   onShowSong: (entry: QueueEntry) => (() => void) | null
 }) {
   /** The one entry with its sign-up open. */
@@ -107,6 +112,7 @@ function Entries({
           entry={entry}
           place={entry.startedAt === null ? ++place : null}
           queue={queue}
+          isHost={isHost}
           joining={joining === entry.id}
           onJoin={() => setJoining(joining === entry.id ? null : entry.id)}
           onShow={onShowSong(entry)}
@@ -120,6 +126,7 @@ function Entry({
   entry,
   place,
   queue,
+  isHost,
   joining,
   onJoin,
   onShow,
@@ -128,6 +135,7 @@ function Entry({
   /** 1 is next up. Null for the song being played. */
   place: number | null
   queue: QueueState
+  isHost: boolean
   joining: boolean
   onJoin: () => void
   onShow: (() => void) | null
@@ -204,10 +212,79 @@ function Entry({
           entry={entry}
         />
       ) : null}
+      {isHost ? (
+        <HostControls entry={entry} place={place} queue={queue} onProblem={setProblem} />
+      ) : null}
       <p role="alert" className="text-[13px] text-content-muted empty:hidden">
         {problem}
       </p>
     </li>
+  )
+}
+
+/**
+ * The host's say over one song. Buttons rather than dragging, because the list
+ * scrolls and moves by itself when YARG starts something.
+ *
+ * On the song that is up next, "down" reads "skip": that is what the host is
+ * thinking when a band isn't ready. The song being played can only be removed,
+ * since its place is wherever YARG says it is.
+ */
+function HostControls({
+  entry,
+  place,
+  queue,
+  onProblem,
+}: {
+  entry: QueueEntry
+  place: number | null
+  queue: QueueState
+  onProblem: (problem: Problem) => void
+}) {
+  const [removing, setRemoving] = useState(false)
+  const moved = useRef<HTMLButtonElement | null>(null)
+
+  // Moving a row in the page drops its focus, which would send somebody using
+  // the keyboard back to the top after every step.
+  useLayoutEffect(() => {
+    moved.current?.focus()
+    moved.current = null
+  }, [place])
+
+  const index = queue.entries.indexOf(entry)
+  const above = place !== null && place > 1 ? queue.entries[index - 1] : undefined
+  const canDrop = place !== null && index < queue.entries.length - 1
+
+  const change = async (button: HTMLButtonElement, request: Promise<{ problem: Problem }>) => {
+    moved.current = button
+    const { problem } = await request
+    if (problem !== null) moved.current = null
+    onProblem(problem)
+  }
+
+  return (
+    <div role="group" aria-label={`Host controls: ${entry.name}`} className="flex flex-wrap gap-[10px]">
+      {above ? (
+        <Button onClick={(event) => void change(event.currentTarget, moveEntry(entry.id, above.id))}>
+          up
+        </Button>
+      ) : null}
+      {canDrop ? (
+        <Button onClick={(event) => void change(event.currentTarget, skipEntry(entry.id))}>
+          {place === 1 ? 'skip' : 'down'}
+        </Button>
+      ) : null}
+      <Button
+        tone={removing ? 'danger' : 'neutral'}
+        onBlur={() => setRemoving(false)}
+        onClick={async () => {
+          setRemoving(!removing)
+          if (removing) onProblem((await removeEntry(entry.id)).problem)
+        }}
+      >
+        {removing ? 'remove this song?' : 'remove'}
+      </Button>
+    </div>
   )
 }
 
