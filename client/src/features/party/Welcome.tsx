@@ -205,10 +205,10 @@ export function Welcome({
       {known}
       <Tap
         look="text"
-        className="step-end"
+        className="step-end not-on-phones"
         onClick={() => setDeviceOwner({ shared: true, personId: null })}
       >
-        This is a laptop everyone shares
+        Everyone shares this screen
       </Tap>
     </Step>
   )

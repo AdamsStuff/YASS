@@ -55,7 +55,8 @@ the room, and people join each other's songs with a tap.
    playing, marks it in the queue, and takes it off when it ends. A song that stops before
    halfway stays at the front, in case you restarted it.
 
-To share one laptop, choose **This is a laptop everyone shares**. It then asks who's joining each
+A laptop is shared by everyone from the start, and a tablet is once you choose **Everyone shares
+this screen** on it. It then asks who's joining each
 time, and shows a code for anyone who'd rather use their phone.
 
 To help guests get on your Wi-Fi, enter its name and password in **Set up**. The TV and shared laptop
