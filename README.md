@@ -53,7 +53,8 @@ the room, and people join each other's songs with a tap.
    Drop it on a person to swap them.
 1. Start each song in YARG yourself. YASS can't do that for you, but it sees which song is
    playing, marks it in the queue, and takes it off when it ends. A song that stops before
-   halfway stays at the front, in case you restarted it.
+   halfway goes back to its place in the queue, in case you restarted it. Starting another chart of
+   the same song counts too.
 
 A laptop is shared by everyone from the start, and a tablet is once you choose **Everyone shares
 this screen** on it. It then asks who's joining each
@@ -65,8 +66,8 @@ settings folder, and YASS only gives it to devices already on your network.
 
 YASS keeps it even by itself:
 
-- Songs go one per person per round. In each round, whoever has played least goes first, so
-  latecomers don't wait until the end.
+- Songs go one per person per round. In each round, whoever has waited longest since their
+  last pick goes first, so latecomers don't wait until the end.
 - Each person can have 5 songs waiting, and gets another pick when one of theirs plays.
 - Each person can hold the same instrument in 2 upcoming songs, besides their own picks.
 - The TV and shared laptop name someone who hasn't played much beside each open spot.

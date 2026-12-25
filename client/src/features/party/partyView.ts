@@ -1,6 +1,7 @@
 /** Questions the party screens ask about the queue. Pure, so they can be tested without a browser. */
 
 import {
+  holdsEnough,
   INSTRUMENT_GROUPS,
   openSpots,
   type InstrumentGroup,
@@ -78,7 +79,6 @@ export function suggestions(
   entry: QueueEntry,
   queue: QueueState,
 ): { person: Person; instrument: InstrumentGroup }[] {
-  const waiting = waitingSongs(queue)
   const regulars = (group: InstrumentGroup) =>
     queue.people.filter((person) => person.instrument === group)
   const flexible = queue.people.filter((person) => person.instrument === 'any')
@@ -92,10 +92,7 @@ export function suggestions(
       if (asked.has(person.id) || seatOf(entry, person.id) !== null) continue
 
       const seats = queue.entries.filter((other) => seatOf(other, person.id) !== null)
-      const held = waiting.filter(
-        (other) => seatOf(other, person.id) === instrument && !other.pickedBy.includes(person.id),
-      )
-      if (held.length >= queue.spots && !entry.pickedBy.includes(person.id)) continue
+      if (holdsEnough(person.id, instrument, entry, queue)) continue
 
       const turns = person.played + seats.length
       if (best === null || turns < best.turns) best = { person, turns }

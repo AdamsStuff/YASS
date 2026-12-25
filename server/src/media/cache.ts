@@ -132,7 +132,7 @@ export interface CacheEntryLayout {
  * was verified by diffing every file under `Song/Cache/` and `Song/Entries/`
  * between its commit and the one before it, and accounting for every
  * serialization change up to and including `CleanVocals` — which is where
- * `readMetadata` stops. Across all fourteen, the sng and CON entry heads, the
+ * `readMetadata` stops. Across all fifteen, the sng and CON entry heads, the
  * group order, the string-table count, the CON group's `int32` type tag and the
  * three RBCON patch sections `readConMods` reads are byte-identical. The
  * unpacked ini head and `AvailableParts` are not; the flags say where.
@@ -153,6 +153,7 @@ export interface CacheEntryLayout {
  * | `26_12_04_00` | `49efdf6b` "Use correct diff maps for DTA (#519)"        | — none; CON tiers recomputed      |
  * | `26_12_05_00` | `342804f7` "Show Beginner for 6F midi songs (#518)"      | — none; six-fret parts rescanned  |
  * | `26_12_05_01` | `7d309377` "Add Party Vocals sessions and replay …"      | — none; harmony parts rescanned   |
+ * | `26_12_22_01` | `21e96dd2` "Fix 12 bugs in scoring, charts, song cache …"  | — `VocalScrollSpeed…`, in the tail |
  *
  * `26_10_14_00` moved no bytes at all. `26_08_21_00` began writing `YargGuid`,
  * but YARG's ini reader drops any key it has no outline for, so from a song.ini
@@ -197,6 +198,7 @@ export const SUPPORTED_CACHE_VERSIONS: ReadonlyMap<number, CacheEntryLayout> = a
   [26_12_04_00, {}],
   [26_12_05_00, {}],
   [26_12_05_01, {}],
+  [26_12_22_01, {}],
 ])
 
 /** Each row names only what its version changed; everything else carries forward. */

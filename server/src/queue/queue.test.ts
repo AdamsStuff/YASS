@@ -41,7 +41,7 @@ function song(id: string, instruments = FULL_BAND, extra: Partial<Song> = {}): S
 const ann = 'Ann'
 const bob = 'Bob'
 const cat = 'Cat'
-const people = [ann, bob, cat].map((name) => ({ id: name, name, instrument: null, played: 0 }))
+const people = [ann, bob, cat].map((name) => ({ id: name, name, instrument: null, played: 0, lastTurn: null }))
 
 function setup(state: Partial<QueueState> = {}) {
   let nextId = 1
@@ -83,7 +83,7 @@ function refused(result: QueueResult | PersonResult): string {
 const lineUp = (entry: QueueEntry | undefined) =>
   entry?.players.map((player) => `${player.personId}:${player.instrument}`)
 
-const key = (id: string) => ({ hash: id, id })
+const key = (id: string) => ({ hash: id, id, name: `Song ${id}`, artist: 'Artist' })
 
 describe('picking', () => {
   it('goes round the room, one song each, whatever order people picked in', () => {
@@ -102,16 +102,37 @@ describe('picking', () => {
     pass(200)
     queue.songEnded()
     pick(cat, 'C1', 'C2')
-    assert.deepEqual(order(), ['B1', 'A2', 'C1', 'B2', 'A3', 'C2', 'B3'])
+    assert.deepEqual(order(), ['B1', 'C1', 'A2', 'B2', 'C2', 'A3', 'B3'])
   })
 
   it('puts whoever has played less first in a round, but never before the next song', () => {
-    const played = (name: string, count: number) => ({ id: name, name, instrument: null, played: count })
+    const played = (name: string, count: number) => ({ id: name, name, instrument: null, played: count, lastTurn: null })
     const { pick, order } = setup({ people: [played(ann, 4), played(bob, 4), played(cat, 1)] })
     pick(ann, 'A1', 'A2')
     pick(bob, 'B1', 'B2')
     pick(cat, 'C1', 'C2')
     assert.deepEqual(order(), ['A1', 'C1', 'B1', 'C2', 'A2', 'B2'])
+  })
+
+  it('gives someone picking one song at a time no more turns than anyone else', () => {
+    // Ann and Bob play in every song, Cat only in Cat's own.
+    const { queue, pick, pass, order } = setup()
+    pick(ann, 'A1', 'A2', 'A3', 'A4')
+    pick(bob, 'B1', 'B2', 'B3', 'B4')
+    pick(cat, 'C1')
+    const turns: string[] = []
+    for (let next = 2; next <= 4; ) {
+      const [entry] = queue.state.entries
+      queue.join(entry!.id, 'guitar', ann)
+      queue.join(entry!.id, 'bass', bob)
+      queue.songStarted(key(entry!.songId))
+      turns.push(entry!.songId)
+      // Even while the last one is still being played.
+      if (entry!.pickedBy.includes(cat)) pick(cat, `C${next++}`)
+      pass(200)
+      queue.songEnded()
+    }
+    assert.deepEqual([...turns, ...order()].slice(0, 9), ['A1', 'B1', 'C1', 'A2', 'B2', 'C2', 'A3', 'B3', 'C3'])
   })
 
   it('stays behind the song being played and the one up next', () => {
@@ -351,6 +372,17 @@ describe('the people at the party', () => {
     assert.deepEqual(lineUp(queue.state.entries[0]), ['Bob:bass'])
   })
 
+  it('never gives a new Wi-Fi the number of an old one', () => {
+    const { queue, pass } = setup()
+    queue.wifiChanged(true)
+    const { wifi } = queue.state
+    pass(60)
+    queue.wifiChanged(false)
+    assert.equal(queue.state.wifi, 0)
+    queue.wifiChanged(true)
+    assert.notEqual(queue.state.wifi, wifi)
+  })
+
   it('starts a new party with the same setup', () => {
     const { queue, fill } = setup()
     const setUp = { slots: { ...DEFAULT_BAND_SLOTS, guitar: 2 }, picks: 3, spots: 1 }
@@ -479,14 +511,64 @@ describe('following YARG', () => {
     assert.deepEqual(order(), [])
   })
 
-  it('brings a song from further down to the front, and keeps it there if it ends early', () => {
-    const { queue, fill, order, playing } = setup()
-    fill('A', 'B', 'C')
+  it('brings a song from further down to the front, and puts it back if it ends early', () => {
+    const { queue, fill, pick, order, playing, pass } = setup()
+    const [a] = fill('A', 'B', 'C', 'D')
     queue.songStarted(key('C'))
     assert.equal(playing(), 'C')
-    assert.deepEqual(order(), ['C', 'A', 'B'])
+    assert.deepEqual(order(), ['C', 'A', 'B', 'D'])
     queue.songEnded()
-    assert.deepEqual(order(), ['C', 'A', 'B'])
+    assert.deepEqual(order(), ['A', 'B', 'C', 'D'])
+
+    // Also when the list has changed in the meantime.
+    queue.songStarted(key('C'))
+    queue.remove(a!.id)
+    queue.songEnded()
+    assert.deepEqual(order(), ['B', 'C', 'D'])
+
+    // The one that was next stays next, whatever was jumped before it.
+    queue.songStarted(key('B'))
+    queue.songEnded()
+    assert.deepEqual(order(), ['B', 'C', 'D'])
+    pick(bob, 'E')
+    queue.songStarted(key('C'))
+    pass(200)
+    queue.songEnded()
+    assert.equal(order().includes('C'), false)
+  })
+
+  it('knows a song by its name when another chart of it is started', () => {
+    const { queue, fill, order, playing, played, pass } = setup()
+    fill('A', 'B')
+    const copy = { hash: 'other', id: 'other', name: 'song b ', artist: 'ARTIST' }
+    queue.songStarted(copy)
+    assert.equal(playing(), 'B')
+    pass(150)
+    // Reported again, as a library reload does, and then restarted.
+    queue.songStarted(copy)
+    pass(10)
+    queue.songEnded()
+    assert.equal(played().Ann, 1)
+    queue.songStarted(copy)
+    assert.equal(playing(), 'B')
+    pass(200)
+    queue.songEnded()
+    assert.equal(played().Ann, 1)
+    assert.deepEqual(order(), ['A'])
+  })
+
+  it('prefers the exact chart when two of one song are queued', () => {
+    const { queue, playing, pass } = setup()
+    const other = song('A2', FULL_BAND, { name: 'Song A' })
+    ok(queue.pick(song('A'), ann))
+    ok(queue.pick(other, bob))
+    queue.songStarted({ hash: 'A2', id: 'A2', name: 'Song A', artist: 'Artist' })
+    assert.equal(playing(), 'A2')
+    pass(200)
+    queue.songEnded()
+    // Straight after, which must not look like a restart of the first.
+    queue.songStarted(key('A'))
+    assert.equal(playing(), 'A')
   })
 
   it('leaves the queue alone for a song nobody queued', () => {
@@ -494,7 +576,7 @@ describe('following YARG', () => {
     fill('A')
     const before = queue.state
     queue.songStarted(key('Z'))
-    queue.songStarted({ hash: null, id: null })
+    queue.songStarted({ hash: null, id: null, name: '', artist: '' })
     queue.songEnded()
     assert.equal(playing(), null)
     assert.equal(queue.state, before)

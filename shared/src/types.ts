@@ -613,6 +613,8 @@ export interface Person {
   instrument: UsualInstrument | null
   /** Songs played to the end at this party. What "played least" is measured by. */
   played: number
+  /** Epoch ms when a song they picked was last finished, or null. Whose turn it is goes by this. */
+  lastTurn: number | null
 }
 
 export interface QueuePlayer {
@@ -648,13 +650,13 @@ export interface QueueEntry {
   startedAt: number | null
 }
 
-/** What `GET /api/queue` and the `queue` event carry: the whole party, every time. */
 /** The network guests should join. An empty password means an open one. */
 export interface Wifi {
   name: string
   password: string
 }
 
+/** What `GET /api/queue` and the `queue` event carry: the whole party, every time. */
 export interface QueueState {
   /** False until the host has said what there is to play on, so the app knows to ask. */
   setupDone: boolean
@@ -727,7 +729,33 @@ export function songGroups(song: Pick<Song, 'difficulties'>): InstrumentGroup[] 
 }
 
 /**
- * The spot somebody would usually take in a song, or null when it isn't open.
+ * Whether one more spot on this instrument, in `entry`, would be over the
+ * limit. `leaving` is the song they would be giving up for it.
+ *
+ * A person's own picks don't count: the mix has already spread those through
+ * the night. Shared for the same reason as `openSpots`.
+ */
+export function holdsEnough(
+  personId: string,
+  instrument: InstrumentGroup,
+  entry: Pick<QueueEntry, 'id' | 'pickedBy'>,
+  { entries, spots }: Pick<QueueState, 'entries' | 'spots'>,
+  leaving?: QueueEntry,
+): boolean {
+  if (entry.pickedBy.includes(personId)) return false
+  const held = entries.filter(
+    (other) =>
+      other.id !== entry.id &&
+      other.id !== leaving?.id &&
+      other.startedAt === null &&
+      !other.pickedBy.includes(personId) &&
+      other.players.some((p) => p.personId === personId && p.instrument === instrument),
+  )
+  return held.length >= spots
+}
+
+/**
+ * The spot somebody would usually take in a song, or null when they can't have it.
  *
  * For a person happy with anything, that is where the band is shortest of
  * people: the open instrument with the fewest regulars. The songs they already
@@ -736,14 +764,16 @@ export function songGroups(song: Pick<Song, 'difficulties'>): InstrumentGroup[] 
  * Shared so that the bubble a phone lights up is the one the server would pick.
  */
 export function bestSpot(
-  entry: Pick<QueueEntry, 'instruments' | 'players'>,
-  { slots, people, entries }: Pick<QueueState, 'slots' | 'people' | 'entries'>,
+  entry: Pick<QueueEntry, 'id' | 'pickedBy' | 'instruments' | 'players'>,
+  { slots, people, entries, spots }: Pick<QueueState, 'slots' | 'people' | 'entries' | 'spots'>,
   person: Person,
 ): InstrumentGroup | null {
-  const open = openSpots(entry, slots)
+  const spotsLeft = openSpots(entry, slots)
+  const open = (group: InstrumentGroup) =>
+    (spotsLeft[group] ?? 0) > 0 && !holdsEnough(person.id, group, entry, { entries, spots })
   const usual = person.instrument
   if (usual === null) return null
-  if (usual !== 'any') return open[usual] ? usual : null
+  if (usual !== 'any') return open(usual) ? usual : null
 
   const claims = (group: InstrumentGroup) =>
     people.filter((other) => other.instrument === group).length +
@@ -752,6 +782,6 @@ export function bestSpot(
     ).length
   // The sort is stable, so a tie goes to the usual instrument order.
   return (
-    INSTRUMENT_GROUPS.filter((group) => open[group]).sort((a, b) => claims(a) - claims(b))[0] ?? null
+    INSTRUMENT_GROUPS.filter(open).sort((a, b) => claims(a) - claims(b))[0] ?? null
   )
 }

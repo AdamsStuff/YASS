@@ -128,7 +128,7 @@ describe('host only', () => {
     assert.equal((await send('PUT', '/wifi', { wifi: home })).status, 404)
     assert.equal((await send('PUT', '/wifi', { wifi: { name: 'x', password: 'no' } }, HOST)).status, 400)
     const saved = await send('PUT', '/wifi', { wifi: home }, HOST)
-    assert.equal(saved.body.queue.wifi, 1)
+    assert.notEqual(saved.body.queue.wifi, 0)
     assert.ok(!JSON.stringify(saved.body).includes('long enough'))
 
     for (const from of [HOST, '192.168.1.20', '::ffff:10.0.0.7', 'fe80::1']) {

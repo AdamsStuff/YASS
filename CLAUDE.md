@@ -143,8 +143,11 @@ This fork's addition, kept in its own files so upstream merges stay easy.
   build has no server and so renders `App` alone.
 - **A pick and a seat are different things.** `pickedBy` is whose turn a song uses up, `players`
   is who is on it, and an entry lives while it has either. `PartyQueue.#placeFor` is the fairness:
-  rounds of one song per person, whoever has played least first. Rounds are counted from what is
-  waiting, never stored.
+  rounds of one song per person, whoever's last pick was longest ago first. Rounds are counted
+  from what is waiting, never stored. Ordering by songs played instead let somebody who picks one
+  at a time have every second song.
+- **What YARG starts is matched by chart, then by title and artist** (`findStarted`), because a
+  library often holds two charts of one song and the host can't tell them apart.
 - **Seats are by instrument group**, not by chart: the limit is the plastic in the room.
 - **People are one list for the room, not an account per phone**, so that a shared laptop can
   sign anyone up. Their ids are not secrets: any device may sign up or remove anyone. Setting

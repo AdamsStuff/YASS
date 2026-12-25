@@ -25,6 +25,7 @@ import { randomUUID } from 'node:crypto'
 
 import {
   bestSpot,
+  holdsEnough,
   MAX_NAME_LENGTH,
   openSpots,
   songGroups,
@@ -77,6 +78,8 @@ export interface SongKey {
   hash: string | null
   /** `Song.id`, or null for a song that isn't in the library. */
   id: string | null
+  name: string
+  artist: string
 }
 
 export interface PartyQueueOptions {
@@ -108,9 +111,28 @@ export function emptyQueue({
  * Hash first, because two copies of one chart share a hash but have different
  * ids (see `library.ts`), and YARG only reports the hash.
  */
-function sameSong(entry: QueueEntry, song: SongKey): boolean {
+function sameSong(entry: QueueEntry, song: Pick<SongKey, 'hash' | 'id'>): boolean {
   if (entry.hash !== null && song.hash !== null) return entry.hash === song.hash
   return entry.songId === song.id
+}
+
+const titleOf = ({ name, artist }: Pick<SongKey, 'name' | 'artist'>) =>
+  `${name.trim()}\n${artist.trim()}`.toLowerCase()
+
+/**
+ * The entry for what YARG started: that chart, or else another chart of the song.
+ *
+ * Libraries often hold a song twice, from two charters, and in YARG's list the
+ * two look alike. The band is up there playing it either way. The exact chart is
+ * looked for everywhere first, in case both are queued.
+ */
+function findStarted(entries: readonly QueueEntry[], song: SongKey): QueueEntry | undefined {
+  return (
+    entries.find((entry) => sameSong(entry, song)) ??
+    (song.name.trim() === ''
+      ? undefined
+      : entries.find((entry) => titleOf(entry) === titleOf(song)))
+  )
 }
 
 /** One line, no control characters, no longer than a phone can show. */
@@ -139,6 +161,11 @@ export class PartyQueue {
   #newId: () => string
   /** The last song to leave as finished, in case it turns out to be a restart. */
   #finished: { entry: QueueEntry; at: number } | null = null
+  /**
+   * What was ahead of the song being played when it started. Lost if this app
+   * closes, and then a song that ends early just stays at the front.
+   */
+  #jumped: ReadonlySet<string> = new Set()
   #subscribers = new Set<(state: QueueState) => void>()
 
   constructor({ initial, now = Date.now, newId = randomUUID }: PartyQueueOptions = {}) {
@@ -167,7 +194,7 @@ export class PartyQueue {
     const key = tidy.toLowerCase()
     if (people.some((other) => other.name.toLowerCase() === key)) return refuse('nameTaken')
 
-    const person: Person = { id: this.#newId(), name: tidy, instrument, played: 0 }
+    const person: Person = { id: this.#newId(), name: tidy, instrument, played: 0, lastTurn: null }
     this.#setState({ ...this.#state, people: [...people, person] })
     return { ok: true, person }
   }
@@ -264,9 +291,14 @@ export class PartyQueue {
    * Where this person's next pick goes.
    *
    * Songs are in rounds: everyone's first waiting song, then everyone's second,
-   * and so on, so nobody's picks bunch up however early they chose them. Inside
-   * a round, whoever has played less goes first. A latecomer therefore lands in
-   * the round that is on now rather than at the end of the night.
+   * and so on, so nobody's picks bunch up however early they chose them. A
+   * latecomer therefore lands in the round that is on now rather than at the end
+   * of the night. Inside a round, whoever's last pick was longest ago goes first,
+   * and between two who haven't had one, whoever has played less.
+   *
+   * Not simply whoever has played less: everybody joins everybody's songs, so
+   * someone who only plays their own stays behind all night. Picking those one
+   * at a time then put each one next, and got them every second song.
    *
    * Counted from what is waiting instead of being stored, so it stays right
    * after songs are played, skipped or taken back. Songs already queued are
@@ -275,7 +307,11 @@ export class PartyQueue {
    */
   #placeFor(person: Person): number {
     const { entries, people } = this.#state
-    const played = new Map(people.map(({ id, played }) => [id, played]))
+    const byId = new Map(people.map((other) => [other.id, other]))
+    const playing = this.#playing()
+    // A turn that is going on now is the latest there is.
+    const turnOf = (id: string) =>
+      playing?.pickedBy.includes(id) ? Infinity : (byId.get(id)?.lastTurn ?? 0)
     const seen = new Map<string, number>()
     const waiting = entries.filter((entry) => entry.startedAt === null)
     const round = 1 + waiting.filter((entry) => entry.pickedBy.includes(person.id)).length
@@ -285,8 +321,13 @@ export class PartyQueue {
       if (entry.startedAt !== null || entry.pickedBy.length === 0) return
       for (const id of entry.pickedBy) seen.set(id, (seen.get(id) ?? 0) + 1)
       const itsRound = Math.min(...entry.pickedBy.map((id) => seen.get(id)!))
-      const itsPlayed = Math.min(...entry.pickedBy.map((id) => played.get(id) ?? 0))
-      const goesAfter = itsRound > round || (itsRound === round && itsPlayed > person.played)
+      const itsTurn = Math.min(...entry.pickedBy.map(turnOf))
+      const itsPlayed = Math.min(...entry.pickedBy.map((id) => byId.get(id)?.played ?? 0))
+      const goesAfter =
+        itsRound > round ||
+        (itsRound === round &&
+          (itsTurn > turnOf(person.id) ||
+            (itsTurn === turnOf(person.id) && itsPlayed > person.played)))
       if (goesAfter && place === entries.length) place = index
     })
 
@@ -314,7 +355,7 @@ export class PartyQueue {
     if (!openSpots({ ...entry, players: others }, this.#state.slots)[instrument]) {
       return refuse('spotTaken')
     }
-    if (this.#holdsEnough(personId, instrument, entry)) return refuse('enoughSpots')
+    if (holdsEnough(personId, instrument, entry, this.#state)) return refuse('enoughSpots')
 
     const player: QueuePlayer = { personId, instrument }
     const index = entry.players.findIndex((other) => other.personId === personId)
@@ -366,8 +407,8 @@ export class PartyQueue {
       }
     }
     if (
-      this.#holdsEnough(personId, to.instrument, target, from) ||
-      (other && this.#holdsEnough(other.personId, seat.instrument, from, target))
+      holdsEnough(personId, to.instrument, target, this.#state, from) ||
+      (other && holdsEnough(other.personId, seat.instrument, from, this.#state, target))
     ) {
       return refuse('enoughSpots')
     }
@@ -449,7 +490,9 @@ export class PartyQueue {
 
   /** Tell every screen that the Wi-Fi changed, without saying what it is. */
   wifiChanged(isSet: boolean): void {
-    this.#setState({ ...this.#state, wifi: isSet ? this.#state.wifi + 1 : 0 })
+    // The time, not a count: a count starts over when the Wi-Fi is taken away, and
+    // a phone that slept through that would take the new one for the old.
+    this.#setState({ ...this.#state, wifi: isSet ? this.#now() : 0 })
   }
 
   /** Clear everything for the next party. The setup probably hasn't changed. */
@@ -471,22 +514,24 @@ export class PartyQueue {
    */
   songStarted(song: SongKey): void {
     const playing = this.#playing()
-    if (playing && sameSong(playing, song)) return
+    if (playing && findStarted(this.#state.entries, song) === playing) return
     // One song straight into another, with the blank in between never seen.
     if (playing) this.songEnded()
 
     const finished = this.#finished
     this.#finished = null
-    const restarted =
-      finished !== null &&
-      sameSong(finished.entry, song) &&
-      this.#now() - finished.at <= RESTART_WINDOW_SECONDS * 1000
+    const { entries } = this.#state
+    const recent =
+      finished !== null && this.#now() - finished.at <= RESTART_WINDOW_SECONDS * 1000
+        ? [finished.entry]
+        : []
 
     // The turn that just ended comes before a later one for the same song.
-    const entry = restarted
-      ? this.#stillHere(finished.entry)
-      : this.#state.entries.find((other) => sameSong(other, song))
+    const found = findStarted([...recent, ...entries], song)
+    const restarted = found !== undefined && found === finished?.entry
+    const entry = restarted ? this.#stillHere(found) : found
     if (!entry) return
+    this.#jumped = new Set(entries.slice(0, Math.max(0, entries.indexOf(entry))).map(({ id }) => id))
     // It counted as played when it seemed to be over, and it wasn't.
     if (restarted) this.#countPlayed(entry, -1)
     this.#setEntries([{ ...entry, startedAt: this.#now() }, ...this.#without(entry.id)])
@@ -496,8 +541,10 @@ export class PartyQueue {
    * YARG is playing nothing.
    *
    * A song that ran long enough is done and leaves the queue. One that stopped
-   * early was probably restarted or picked by mistake, so it waits at the front
-   * with its players, and the host can remove it if they really did give up.
+   * early was probably restarted or picked by mistake, so it goes back to where
+   * it was: at the front if it was up next, and otherwise behind the songs it
+   * had jumped, whose bands are still waiting. The host can remove it if they
+   * really did give up.
    *
    * Must also be called once at startup if nothing is playing then: a song that
    * was playing when this app closed is still marked so in the saved queue, and
@@ -517,7 +564,8 @@ export class PartyQueue {
       this.#countPlayed(playing, 1)
       this.#setEntries(rest)
     } else {
-      this.#setEntries([waiting, ...rest])
+      const place = rest.findLastIndex((entry) => this.#jumped.has(entry.id)) + 1
+      this.#setEntries(rest.toSpliced(place, 0, waiting))
     }
   }
 
@@ -532,13 +580,17 @@ export class PartyQueue {
     )
   }
 
+  /** `lastTurn` isn't put back for a restart: the song is on again, and ending it sets it anew. */
   #countPlayed(entry: QueueEntry, change: 1 | -1): void {
     const ids = new Set(entry.players.map((player) => player.personId))
     this.#state = {
       ...this.#state,
-      people: this.#state.people.map((person) =>
-        ids.has(person.id) ? { ...person, played: person.played + change } : person,
-      ),
+      people: this.#state.people.map((person) => ({
+        ...person,
+        played: person.played + (ids.has(person.id) ? change : 0),
+        lastTurn:
+          change === 1 && entry.pickedBy.includes(person.id) ? this.#now() : person.lastTurn,
+      })),
     }
   }
 
@@ -551,28 +603,6 @@ export class PartyQueue {
       players: entry.players.filter((player) => known.has(player.personId)),
     }
     return wanted(left) ? left : undefined
-  }
-
-  /**
-   * Whether one more spot on this instrument, in `entry`, would be over the
-   * limit. `leaving` is the song they would be giving up for it.
-   */
-  #holdsEnough(
-    personId: string,
-    instrument: InstrumentGroup,
-    entry: QueueEntry,
-    leaving?: QueueEntry,
-  ): boolean {
-    if (entry.pickedBy.includes(personId)) return false
-    const held = this.#state.entries.filter(
-      (other) =>
-        other !== entry &&
-        other !== leaving &&
-        other.startedAt === null &&
-        !other.pickedBy.includes(personId) &&
-        other.players.some((p) => p.personId === personId && p.instrument === instrument),
-    )
-    return held.length >= this.#state.spots
   }
 
   #find(entryId: string): QueueEntry | undefined {
