@@ -67,8 +67,13 @@
   justify-content: center;
 }
 .party-step {
-  padding-top: max(12vh, 24px);
+  position: relative;
+  isolation: isolate;
+  padding-top: clamp(24px, 21vh, 220px);
   gap: 20px;
+}
+.party-step h1 {
+  font-size: 40px;
 }
 .step-end {
   margin-top: auto;
@@ -80,6 +85,200 @@
 }
 .problem:empty {
   display: none;
+}
+
+/* --- Setting up: covers behind, posters in front --- */
+/* Shown sharp at the top and gone by the first line of text. The instrument
+   colours are underneath for a library with no covers, or before they load. */
+.wall {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  overflow: hidden;
+  height: clamp(110px, 36vh, 360px);
+  background:
+    radial-gradient(circle at 10% 0, color-mix(in srgb, var(--p-guitar) 45%, transparent), transparent 55%),
+    radial-gradient(circle at 50% 0, color-mix(in srgb, var(--p-bass) 45%, transparent), transparent 55%),
+    radial-gradient(circle at 90% 0, color-mix(in srgb, var(--p-vocals) 45%, transparent), transparent 55%);
+  mask-image: linear-gradient(#000 25%, rgb(0 0 0 / 0.28) 58%, transparent);
+}
+.wall > div {
+  display: grid;
+  grid-template-columns: repeat(12, 128px);
+  gap: 12px;
+  width: max-content;
+  rotate: -8deg;
+  translate: -90px -50px;
+  animation: wall-drift 60s ease-in-out infinite alternate;
+}
+.wall img {
+  width: 128px;
+  height: 128px;
+  border-radius: 14px;
+  object-fit: cover;
+}
+@keyframes wall-drift {
+  to {
+    translate: -320px -20px;
+  }
+}
+.disc-guitar {
+  --disc: var(--p-guitar);
+}
+.disc-bass {
+  --disc: var(--p-bass);
+}
+.disc-drums {
+  --disc: var(--p-drums);
+}
+.disc-keys {
+  --disc: var(--p-keys);
+}
+.disc-vocals {
+  --disc: var(--p-vocals);
+}
+/* Somebody who hasn't said yet gets all of them too, never one instrument's. */
+.disc-none,
+.disc-any {
+  --disc: linear-gradient(
+    100deg,
+    var(--p-guitar),
+    var(--p-drums) 28%,
+    var(--p-keys) 52%,
+    var(--p-bass) 76%,
+    var(--p-vocals)
+  );
+}
+/* Oversized and cut to a circle, which leaves out the ring drawn around each. */
+.art {
+  display: block;
+  border-radius: 50%;
+  background: currentColor;
+  mask-mode: luminance;
+  mask-position: center;
+  mask-size: 124%;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  overflow: hidden;
+  min-height: 128px;
+  padding: 16px 18px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--disc);
+  color: var(--p-on-disc);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tile strong {
+  position: relative;
+  z-index: 1;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+/* Bigger than its tile and cut off by it, like a poster. */
+.tile .art {
+  position: absolute;
+  right: -20px;
+  bottom: -40px;
+  width: 128px;
+  height: 128px;
+  rotate: -8deg;
+}
+.disc-any.tile {
+  font-weight: 600;
+}
+/* A row of its own, unless it is just what fills the last one. */
+.disc-any.tile:nth-child(odd) {
+  grid-column: 1 / -1;
+  min-height: 0;
+}
+.people {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 18px 8px;
+}
+.people button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  background: none;
+  color: var(--p-text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.people-name {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.face {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  background: var(--disc);
+  color: var(--p-on-disc);
+  font-size: 32px;
+  font-weight: 800;
+}
+.face .art {
+  width: 100%;
+  height: 100%;
+}
+.tile,
+.face {
+  transition: scale 0.15s;
+}
+.tile:hover,
+.people button:hover .face {
+  scale: 1.04;
+}
+.tile:active,
+.people button:active .face {
+  scale: 0.95;
+}
+@media (min-width: 640px) {
+  .tiles {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .tile {
+    flex: 1 1 105px;
+    box-sizing: border-box;
+  }
+  .disc-any.tile {
+    flex-basis: 100%;
+    min-height: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wall > div {
+    animation: none;
+  }
+  .tile,
+  .face {
+    transition: none;
+  }
 }
 
 /* --- Buttons --- */
