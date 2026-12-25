@@ -1040,3 +1040,54 @@ button.bubble-taken:hover .bubble-disc {
     justify-content: flex-start;
   }
 }
+
+/*
+ * --- On top of YARG ---
+ * Sized by its own window, which is a share of the screen. More solid than it
+ * could be: what is behind it is a busy menu, and it is read from a sofa.
+ */
+.see-through,
+.see-through body {
+  background: transparent !important;
+}
+.overlay {
+  justify-content: flex-start;
+  overflow: hidden;
+  padding: 0;
+  background: none;
+  font-size: 3.4vw;
+}
+.overlay-bottom {
+  justify-content: flex-end;
+}
+.overlay .card {
+  gap: 3vw;
+  padding: 4vw;
+  border-radius: 4vw;
+  background: rgb(27 29 37 / 0.92);
+}
+.party.overlay h1 {
+  font-size: 7vw;
+}
+.overlay .cover {
+  width: 19vw;
+  height: 19vw;
+  border-radius: 2.4vw;
+}
+.overlay .song-text strong {
+  font-size: 5.4vw;
+}
+.overlay .song-text > span {
+  font-size: 3.6vw;
+}
+.overlay .bubbles {
+  --size: 13vw;
+  flex-wrap: nowrap;
+}
+.overlay .bubble {
+  font-size: 3.4vw;
+}
+.overlay .codes svg {
+  width: 17vw;
+  border-radius: 2vw;
+}

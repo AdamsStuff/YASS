@@ -11,7 +11,13 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
-import { ENV_VARS, type Settings, type SettingsView } from '@shared/types.js'
+import {
+  ENV_VARS,
+  OVERLAY_CORNERS,
+  type Overlay,
+  type Settings,
+  type SettingsView,
+} from '@shared/types.js'
 import {
   appConfigDir,
   currentSongJsonPath,
@@ -55,6 +61,8 @@ export function defaultSettings(): Settings {
     host: '0.0.0.0',
     port: DEFAULT_PORT,
     publicUrl: '',
+    // Experimental, and drawn over somebody's game: never without being asked.
+    overlay: 'off',
   }
 }
 
@@ -91,6 +99,10 @@ function asPublicUrl(value: unknown, fallback: string): string {
   }
 }
 
+function asOverlay(value: unknown, fallback: Overlay): Overlay {
+  return ['off', ...OVERLAY_CORNERS].includes(value as string) ? (value as Overlay) : fallback
+}
+
 function asString(value: unknown, fallback: string): string {
   return typeof value === 'string' ? value : fallback
 }
@@ -108,6 +120,7 @@ export function normalizeSettings(raw: unknown): Settings {
     host: asString(input.host, defaults.host),
     port: clampPort(input.port, defaults.port),
     publicUrl: asPublicUrl(input.publicUrl, defaults.publicUrl),
+    overlay: asOverlay(input.overlay, defaults.overlay),
   }
 }
 
@@ -132,6 +145,7 @@ export function applyEnvOverrides(settings: Settings): Settings {
     publicUrl: env.YASS_PUBLIC_URL
       ? asPublicUrl(env.YASS_PUBLIC_URL, settings.publicUrl)
       : settings.publicUrl,
+    overlay: asOverlay(env.YASS_OVERLAY, settings.overlay),
   }
 }
 

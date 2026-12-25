@@ -83,6 +83,10 @@ If you run your own tunnel or reverse proxy to YASS, enter its address in **Sett
 the LAN addresses stay under **other addresses**. The address must start with `https://`
 or `http://`.
 
+**Experimental: who's up next, on top of YARG.** Turn it on in the tray app's settings and pick a
+corner. It shows between songs and hides while one plays, and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Y</kbd>
+shows or hides it. YARG has to be in a window or borderless full screen.
+
 The setting only changes what the popover displays. YASS doesn't open, forward, or check
 anything because of it; the tunnel or proxy is yours to run. For example, a temporary
 Cloudflare tunnel:

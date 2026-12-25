@@ -38,6 +38,14 @@ describe('publicUrl', () => {
   })
 })
 
+describe('overlay', () => {
+  it('is off unless it was given a corner', () => {
+    assert.equal(normalizeSettings({}).overlay, 'off')
+    assert.equal(normalizeSettings({ overlay: 'middle' }).overlay, 'off')
+    assert.equal(normalizeSettings({ overlay: 'top-left' }).overlay, 'top-left')
+  })
+})
+
 describe('YASS_PUBLIC_URL', () => {
   afterEach(() => {
     delete process.env.YASS_PUBLIC_URL

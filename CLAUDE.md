@@ -194,6 +194,13 @@ one writes `yargDataDir`. The channel is never stored separately; it is read bac
 comparing the configured folder against what was found, so `-persistent-data-path` and a
 hand-picked folder stay possible and simply show as "Custom".
 
+**The overlay is experimental, and off until the host turns it on** (`overlay` in the settings:
+`off` or a corner). `desktop/src/overlay.ts` draws the client's `#overlay-<corner>` page over the
+game in a click-through window that never takes focus. The page has no preload bridge, so it says
+whether it wants to be seen through `document.title` (`OVERLAY_TITLE` in `shared/`), and the window
+is hidden, not blank, during a song. It has never been run over a real YARG, and cannot show over a
+game in exclusive full screen.
+
 **The update check does not update anything.** `desktop/src/update.ts` asks GitHub's
 `/releases/latest` whether anything newer than `app.getVersion()` is published, and the
 button on the version row opens the releases page. `electron-updater` cannot update a

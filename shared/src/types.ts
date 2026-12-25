@@ -344,7 +344,18 @@ export interface Settings {
    * because of it, and has no way to check that it leads anywhere.
    */
   publicUrl: string
+  /** Which corner of the screen the overlay is in, or `off`. Only the tray app draws it. */
+  overlay: Overlay
 }
+
+export const OVERLAY_CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const
+export type Overlay = 'off' | (typeof OVERLAY_CORNERS)[number]
+
+/**
+ * What the overlay page calls itself, which is how the tray's window learns
+ * whether to be on screen: the page has no other way to talk to it.
+ */
+export const OVERLAY_TITLE = { shown: 'YASS overlay', hidden: 'YASS overlay (hidden)' }
 
 /**
  * What `GET /api/status` returns.
@@ -409,6 +420,7 @@ export const ENV_VARS: Record<keyof Settings, string> = {
   host: 'YASS_HOST',
   port: 'YASS_PORT',
   publicUrl: 'YASS_PUBLIC_URL',
+  overlay: 'YASS_OVERLAY',
 }
 
 export interface SettingsView {
