@@ -313,16 +313,7 @@ export class PartyQueue {
     if (!openSpots({ ...entry, players: others }, this.#state.slots)[instrument]) {
       return refuse('spotTaken')
     }
-    const held = this.#state.entries.filter(
-      (other) =>
-        other !== entry &&
-        other.startedAt === null &&
-        !other.pickedBy.includes(personId) &&
-        other.players.some((p) => p.personId === personId && p.instrument === instrument),
-    )
-    if (!entry.pickedBy.includes(personId) && held.length >= this.#state.spots) {
-      return refuse('enoughSpots')
-    }
+    if (this.#holdsEnough(personId, instrument, entry)) return refuse('enoughSpots')
 
     const player: QueuePlayer = { personId, instrument }
     const index = entry.players.findIndex((other) => other.personId === personId)
@@ -332,6 +323,67 @@ export class PartyQueue {
     }
     this.#replace(entry, seated)
     return { ok: true, entry: seated }
+  }
+
+  /**
+   * Move somebody from their spot to any other, in the same song or not.
+   *
+   * `swapWith` is who the mover saw in that spot, or null for an open one. They
+   * trade places. Naming them means that a spot which changed hands during the
+   * drag is refused instead of moving whoever is there now.
+   *
+   * One change rather than a leave and a join, so a refusal leaves everybody
+   * where they were. Songs picked stay picked: only the seats move.
+   */
+  reseat(
+    fromId: string,
+    personId: string,
+    to: { entryId: string; instrument: InstrumentGroup; swapWith: string | null },
+  ): QueueResult {
+    const from = this.#find(fromId)
+    const target = this.#find(to.entryId)
+    if (!from || !target) return refuse('unknownEntry')
+    if (from.startedAt !== null || target.startedAt !== null) return refuse('alreadyPlaying')
+    const seat = from.players.find((player) => player.personId === personId)
+    if (!seat) return refuse('unknownPerson')
+    if (!target.instruments.includes(to.instrument)) return refuse('notInSong')
+    if (to.swapWith === personId) return { ok: true, entry: target }
+
+    const other = target.players.find((player) => player.personId === to.swapWith)
+    if (to.swapWith !== null && other?.instrument !== to.instrument) return refuse('spotTaken')
+    if (from !== target) {
+      const isIn = (entry: QueueEntry, id: string) => entry.players.some((p) => p.personId === id)
+      if (isIn(target, personId) || (other && isIn(from, other.personId))) {
+        return refuse('inSongAlready')
+      }
+      if (other && !from.instruments.includes(seat.instrument)) return refuse('notInSong')
+    }
+    if (!other) {
+      const staying = target.players.filter((player) => player.personId !== personId)
+      if (!openSpots({ ...target, players: staying }, this.#state.slots)[to.instrument]) {
+        return refuse('spotTaken')
+      }
+    }
+    if (
+      this.#holdsEnough(personId, to.instrument, target, from) ||
+      (other && this.#holdsEnough(other.personId, seat.instrument, from, target))
+    ) {
+      return refuse('enoughSpots')
+    }
+
+    const mover: QueuePlayer = { personId, instrument: to.instrument }
+    const swapped = other && { personId: other.personId, instrument: seat.instrument }
+    const change = (entry: QueueEntry): QueueEntry => {
+      if (entry !== from && entry !== target) return entry
+      let players = entry.players.flatMap((player) => {
+        if (player === seat) return swapped ? [swapped] : []
+        return player === other ? [mover] : [player]
+      })
+      if (entry === target && !other) players = [...players, mover]
+      return { ...entry, players }
+    }
+    this.#setEntries(this.#state.entries.map(change).filter(wanted))
+    return { ok: true, entry: this.#find(target.id)! }
   }
 
   /**
@@ -501,6 +553,28 @@ export class PartyQueue {
       players: entry.players.filter((player) => known.has(player.personId)),
     }
     return wanted(left) ? left : undefined
+  }
+
+  /**
+   * Whether one more spot on this instrument, in `entry`, would be over the
+   * limit. `leaving` is the song they would be giving up for it.
+   */
+  #holdsEnough(
+    personId: string,
+    instrument: InstrumentGroup,
+    entry: QueueEntry,
+    leaving?: QueueEntry,
+  ): boolean {
+    if (entry.pickedBy.includes(personId)) return false
+    const held = this.#state.entries.filter(
+      (other) =>
+        other !== entry &&
+        other !== leaving &&
+        other.startedAt === null &&
+        !other.pickedBy.includes(personId) &&
+        other.players.some((p) => p.personId === personId && p.instrument === instrument),
+    )
+    return held.length >= this.#state.spots
   }
 
   #find(entryId: string): QueueEntry | undefined {

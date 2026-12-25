@@ -156,6 +156,10 @@ This fork's addition, kept in its own files so upstream merges stay easy.
 - **Somebody's usual instrument is an answer given in advance, not a limit.** A pick seats them on
   it straight away, and the bubbles under the picked song are where they change it. `any` means
   `bestSpot` chooses: the open instrument with the fewest regulars.
+- **Dragging is a shortcut, never the only way.** `useDrag.ts` reads `data-*` attributes, so a new
+  thing to drag needs markup and a branch in `Home`'s handler. Any device may move anyone, like
+  signing them up; `PartyQueue.reseat` does it in one change, so a refusal moves nobody. Songs drag
+  only for the host.
 - `openSpots` and `bestSpot` live in `shared/` so the client never offers a spot the server would
   refuse, and lights up the one the server would pick.
 

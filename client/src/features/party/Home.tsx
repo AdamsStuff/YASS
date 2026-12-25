@@ -8,6 +8,7 @@ import {
   leaveEntry,
   moveEntry,
   removeEntry,
+  reseat,
   skipEntry,
   unpickSong,
   type Problem as Trouble,
@@ -24,6 +25,7 @@ import {
   suggestions,
   waitingSongs,
 } from './partyView'
+import { useDrag, type Drop } from './useDrag'
 
 /** Open spots only get a name beside them this close to being played. */
 const SOON = 3
@@ -43,8 +45,31 @@ export function Home({
   const waiting = waitingSongs(queue)
   const left = me ? queue.picks - picksOf(queue, me.id).length : 0
 
+  const page = useRef<HTMLElement>(null)
+  const [problem, setProblem] = useState<Trouble>(null)
+  useDrag(page, async ({ held, target, after }: Drop) => {
+    if (held.kind === 'song') {
+      const from = waiting.findIndex(({ id }) => id === held.entry)
+      const onto = waiting.findIndex(({ id }) => id === target.entry)
+      const before = onto + (after ? 1 : 0)
+      // Either side of itself is where it already is.
+      if (from === -1 || onto === -1 || before === from || before === from + 1) return
+      setProblem((await moveEntry(held.entry!, waiting[before]?.id ?? null)).problem)
+    } else {
+      const { problem } = await reseat(
+        { entryId: held.entry!, personId: held.person! },
+        {
+          entryId: target.entry!,
+          instrument: target.instrument as InstrumentGroup,
+          swapWith: target.person ?? null,
+        },
+      )
+      setProblem(problem)
+    }
+  })
+
   return (
-    <main className="party">
+    <main ref={page} className="party">
       <header className="home-head">
         <h1>{headline(queue, me?.id ?? null)}</h1>
         <nav>
@@ -98,16 +123,23 @@ export function Home({
                 index={index}
                 queue={queue}
                 me={me}
+                isHost={isHost}
                 arranging={arranging && isHost}
               />
             ))}
           </ol>
+          <p className="soft">
+            {isHost
+              ? 'Hold a name or a song to drag it somewhere else.'
+              : 'Hold a name to drag it to another spot.'}
+          </p>
         </>
       ) : (
         <p className="soft">Songs people pick show up here, mixed so everyone gets a turn.</p>
       )}
 
       <div className="bottom">
+        <Problem>{problem}</Problem>
         <a className={`tap ${waiting.length === 0 ? 'tap-go' : 'tap-plain'}`} href="#pick">
           {me ? (left > 0 ? `Pick songs · ${left} left` : 'See your picks') : 'Pick songs'}
         </a>
@@ -121,12 +153,14 @@ function Upcoming({
   index,
   queue,
   me,
+  isHost,
   arranging,
 }: {
   entry: QueueEntry
   index: number
   queue: QueueState
   me: Person | null
+  isHost: boolean
   arranging: boolean
 }) {
   /** The bubble whose tap needs an answer first. */
@@ -150,9 +184,16 @@ function Upcoming({
   }
 
   return (
-    <li className={me && seatOf(entry, me.id) ? 'card card-mine' : 'card'}>
+    <li
+      className={me && seatOf(entry, me.id) ? 'card card-mine' : 'card'}
+      data-kind="song"
+      data-entry={entry.id}
+    >
       <Glow hash={entry.hash} />
-      <div className="card-head">
+      <div
+        className="card-head"
+        {...(isHost ? { 'data-kind': 'song', 'data-entry': entry.id, 'data-held': '' } : {})}
+      >
         <Cover hash={entry.hash} name={entry.name} />
         <div className="song-text">
           <strong dir="auto">{entry.name}</strong>
@@ -227,8 +268,8 @@ function WhoJoins({
 }
 
 /**
- * The host's say over one song. Buttons rather than dragging, because the list
- * moves by itself when YARG starts something. The first one down says "skip":
+ * The host's say over one song. Dragging does the same on a list that isn't
+ * moving; buttons also work without a pointer. The first one down says "skip":
  * that is what the host is thinking when a band isn't ready.
  */
 function Arrange({

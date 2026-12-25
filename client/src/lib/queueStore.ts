@@ -92,7 +92,8 @@ const REFUSALS: Record<QueueRefusal, string> = {
   spotTaken: 'Someone just took that spot.',
   alreadyPlaying: 'That song has already started.',
   outOfPicks: 'That’s all your picks for now. You get another when one of yours plays.',
-  enoughSpots: 'You already have a few of those coming up. Play one first, or try another instrument.',
+  inSongAlready: 'They’re already in that song.',
+  enoughSpots: 'That’s enough upcoming songs on that instrument. Play one first, or try another.',
 }
 
 async function send(
@@ -141,14 +142,19 @@ export const joinEntry = (entryId: string, instrument: InstrumentGroup, personId
   send('POST', `/entries/${id(entryId)}/players`, { instrument, personId })
 export const leaveEntry = (entryId: string, personId: string) =>
   send('DELETE', `/entries/${id(entryId)}/players/${id(personId)}`)
+/** Moves someone to another spot. `swapWith` is who has it now, if anyone. */
+export const reseat = (
+  from: { entryId: string; personId: string },
+  to: { entryId: string; instrument: InstrumentGroup; swapWith: string | null },
+) => send('PUT', `/entries/${id(from.entryId)}/players/${id(from.personId)}`, to)
 
 // The host's own. The server answers 404 to anybody else.
 export const setUpParty = (setup: { slots: BandSlots; picks: number; spots: number }) =>
   send('PUT', '/setup', setup)
 export const removePerson = (personId: string) => send('DELETE', `/people/${id(personId)}`)
 export const skipEntry = (entryId: string) => send('PUT', `/entries/${id(entryId)}/skip`)
-/** Puts a song directly before another. */
-export const moveEntry = (entryId: string, beforeId: string) =>
+/** Puts a song directly before another, or last. */
+export const moveEntry = (entryId: string, beforeId: string | null) =>
   send('PUT', `/entries/${id(entryId)}/before`, { beforeId })
 export const removeEntry = (entryId: string) => send('DELETE', `/entries/${id(entryId)}`)
 export const startNewParty = () => send('DELETE', '')

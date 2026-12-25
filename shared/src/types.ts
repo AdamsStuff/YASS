@@ -668,6 +668,8 @@ export type QueueRefusal =
   | 'spotTaken'
   /** The song is already being played, so its line-up is fixed. */
   | 'alreadyPlaying'
+  /** Swapping would put somebody in the same song twice. */
+  | 'inSongAlready'
   /** This person already has as many songs waiting as the host allows. */
   | 'outOfPicks'
   /** This person already holds this instrument in enough upcoming songs. */

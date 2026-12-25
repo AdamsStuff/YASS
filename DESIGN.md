@@ -380,6 +380,8 @@ none of the token rules below apply there. Its own rules:
   page you go to and come back from.
 - **A song is a card with a row of bubbles**, one for each spot. Dashed is open, filled is taken,
   and the bubble is the button. On a phone, tapping an open one is the whole sign-up.
+- **Hold, then drag** to move people, and songs for the host. What's lifted follows the finger, and
+  yellow marks where it would land. Everything it does can also be done by tapping.
 - **Colour does three jobs.** A card takes its cover's colour, blurred and darkened until white
   text always reads. Each instrument keeps one colour everywhere. Yellow means "tap this" or "this
   is about you", and nothing else.

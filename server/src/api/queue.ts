@@ -100,6 +100,21 @@ export function createQueueRoutes(
     return c.json({ queue: queue.state })
   })
 
+  /** Move someone to another spot, trading places with whoever has it. */
+  api.put('/entries/:id/players/:personId', async (c) => {
+    const { entryId, instrument, swapWith } = await readBody(c)
+    if (
+      typeof entryId !== 'string' ||
+      !isInstrument(instrument) ||
+      (swapWith !== null && typeof swapWith !== 'string')
+    ) {
+      return malformed(c)
+    }
+    const to = { entryId, instrument, swapWith }
+    const result = queue.reseat(c.req.param('id'), c.req.param('personId'), to)
+    return result.ok ? c.json({ queue: queue.state }) : refused(c, result.reason)
+  })
+
   // --- The host -------------------------------------------------------------
 
   api.put('/setup', localOnly, async (c) => {

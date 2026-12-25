@@ -241,6 +241,47 @@ describe('joining', () => {
     ok(queue.join(c!.id, 'drums', bob))
   })
 
+  it('moves someone to any open spot, and drops a song left with nobody', () => {
+    const { queue, pick } = setup()
+    const [a, b] = pick(ann, 'A', 'B')
+    ok(queue.join(a!.id, 'drums', bob))
+    ok(queue.reseat(a!.id, bob, { entryId: a!.id, instrument: 'bass', swapWith: null }))
+    assert.deepEqual(queue.state.entries.map(lineUp), [['Bob:bass'], []])
+    queue.unpick(a!.id, ann)
+    ok(queue.reseat(a!.id, bob, { entryId: b!.id, instrument: 'bass', swapWith: null }))
+    assert.deepEqual(queue.state.entries.map(lineUp), [['Bob:bass']])
+  })
+
+  it('swaps two people, in one song or between two', () => {
+    const { queue, pick } = setup()
+    const [a, b] = pick(ann, 'A', 'B')
+    ok(queue.join(a!.id, 'drums', ann))
+    ok(queue.join(a!.id, 'bass', bob))
+    ok(queue.join(b!.id, 'vocals', cat))
+    ok(queue.reseat(a!.id, ann, { entryId: a!.id, instrument: 'bass', swapWith: bob }))
+    ok(queue.reseat(a!.id, ann, { entryId: b!.id, instrument: 'vocals', swapWith: cat }))
+    assert.deepEqual(queue.state.entries.map(lineUp), [['Bob:drums', 'Cat:bass'], ['Ann:vocals']])
+  })
+
+  it('changes nothing when a move is refused', () => {
+    const { queue, pick } = setup({ spots: 1 })
+    const [a, b, c] = pick(ann, 'A', 'B', 'C')
+    ok(queue.join(a!.id, 'drums', bob))
+    ok(queue.join(b!.id, 'drums', cat))
+    ok(queue.join(b!.id, 'bass', bob))
+    const before = queue.state
+    const move = (entryId: string, instrument: InstrumentGroup, swapWith: string | null) =>
+      refused(queue.reseat(a!.id, bob, { entryId, instrument, swapWith }))
+    assert.equal(move(b!.id, 'vocals', null), 'inSongAlready')
+    assert.equal(move(c!.id, 'bass', null), 'enoughSpots')
+    assert.equal(move(c!.id, 'drums', cat), 'spotTaken')
+    assert.equal(move(c!.id, 'keys', null), 'notInSong')
+    assert.equal(move('nope', 'drums', null), 'unknownEntry')
+    queue.songStarted(key('B'))
+    assert.equal(move(b!.id, 'vocals', null), 'alreadyPlaying')
+    assert.deepEqual(before.entries.find((e) => e.id === a!.id), queue.state.entries.find((e) => e.id === a!.id))
+  })
+
   it('refuses to join an entry that is gone, or as nobody', () => {
     const { queue, pick } = setup()
     const [entry] = pick(ann, 'A')

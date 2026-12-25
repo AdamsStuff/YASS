@@ -111,6 +111,13 @@ export function Bubbles({
           mine && 'bubble-mine',
           (forMe || (nudge && me === null)) && 'bubble-ask',
         ]
+        // What `useDrag` reads: any spot can be dropped on, and people picked up.
+        const drag = onTap && {
+          'data-kind': 'seat',
+          'data-entry': entry.id,
+          'data-instrument': instrument,
+          ...(personId === null ? {} : { 'data-person': personId, 'data-held': '' }),
+        }
         const content = (
           <>
             <span className="bubble-disc">
@@ -119,11 +126,13 @@ export function Bubbles({
             <span className="bubble-name">{label}</span>
           </>
         )
-        // Somebody else's spot is not this phone's business.
+        // A tap on somebody else's spot does nothing on a phone. Moving them takes
+        // a hold, which nobody does by accident.
         const tappable = onTap && (me === null || personId === null || mine)
         return tappable ? (
           <button
             key={index}
+            {...drag}
             type="button"
             className={look.filter(Boolean).join(' ')}
             aria-label={personId === null ? `Join on ${name}` : `${label}, ${name}`}
@@ -132,7 +141,7 @@ export function Bubbles({
             {content}
           </button>
         ) : (
-          <span key={index} className={look.filter(Boolean).join(' ')} title={name}>
+          <span key={index} {...drag} className={look.filter(Boolean).join(' ')} title={name}>
             {content}
           </span>
         )

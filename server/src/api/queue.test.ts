@@ -71,6 +71,10 @@ describe('from any device', () => {
       { personId: bob, instrument: 'bass' },
     ])
 
+    const moved = { entryId: id, instrument: 'guitar', swapWith: ann }
+    assert.equal((await send('PUT', `/entries/${id}/players/${bob}`, moved)).status, 200)
+    assert.equal((await send('PUT', `/entries/${id}/players/${bob}`, { entryId: id })).status, 400)
+
     await send('DELETE', `/entries/${id}/picks/${ann}`)
     const last = await send('DELETE', `/entries/${id}/players/${bob}`)
     assert.deepEqual(last.body.queue.entries, [])

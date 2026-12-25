@@ -49,6 +49,8 @@ the room, and people join each other's songs with a tap.
    phone opens to the list of upcoming songs. To join one, tap an empty bubble. Picking a song puts
    you on your usual instrument, and tapping another bubble under it switches. **Any instrument**
    puts you where the band is short.
+1. To move someone, hold their name and drag it to another spot, in the same song or another one.
+   Drop it on a person to swap them.
 1. Start each song in YARG yourself. YASS can't do that for you, but it sees which song is
    playing, marks it in the queue, and takes it off when it ends. A song that stops before
    halfway stays at the front, in case you restarted it.
@@ -65,7 +67,7 @@ YASS keeps it even by itself:
 - The TV and shared laptop name someone who hasn't played much beside each open spot.
 
 You can change both numbers in **Set up** > **Keep it fair**. On the computer that runs YARG, you
-can also skip, move or remove songs with **Change order**.
+can also drag songs up and down, or use **Change order** to skip, move or remove them.
 
 Anyone who can open the page can add or remove sign-ups. Only that computer can change the order.
 
