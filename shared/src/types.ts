@@ -637,6 +637,12 @@ export interface QueueEntry {
 }
 
 /** What `GET /api/queue` and the `queue` event carry: the whole party, every time. */
+/** The network guests should join. An empty password means an open one. */
+export interface Wifi {
+  name: string
+  password: string
+}
+
 export interface QueueState {
   /** False until the host has said what there is to play on, so the app knows to ask. */
   setupDone: boolean
@@ -645,6 +651,11 @@ export interface QueueState {
   picks: number
   /** How many upcoming songs one person can hold the same instrument in, besides their own picks. */
   spots: number
+  /**
+   * Changes whenever the Wi-Fi for guests does, and is 0 when there is none.
+   * Never the details: this whole object goes to every browser, wherever it is.
+   */
+  wifi: number
   people: readonly Person[]
   /** The one being played first, if any, then the rest in order. */
   entries: readonly QueueEntry[]

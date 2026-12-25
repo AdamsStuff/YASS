@@ -21,6 +21,7 @@ import { setDeviceOwner } from '../../lib/deviceOwner'
 import { addPerson, setInstrument, type Problem as Trouble } from '../../lib/queueStore'
 import { useLibrary } from '../../lib/useLibrary'
 import { Problem, Tap } from './parts'
+import { UsePhone } from './Phones'
 import { INSTRUMENT_NAMES, usualChoices } from './partyView'
 
 /** Enough to cover the top of a wide screen twice over, so the drift has somewhere to go. */
@@ -30,7 +31,7 @@ const WALL_COVERS = 24
  * A step with the library's covers drifting behind its top. Fetching the
  * library here costs nothing extra: picking songs is next and needs it anyway.
  */
-function Step({ children }: { children: ReactNode }) {
+function Step({ aside, children }: { aside?: ReactNode; children: ReactNode }) {
   const { library } = useLibrary()
   const covers = useMemo(() => {
     const hashes = new Set<string>()
@@ -44,7 +45,7 @@ function Step({ children }: { children: ReactNode }) {
   }, [library])
 
   return (
-    <main className="party party-step">
+    <main className={aside ? 'party party-step party-shared' : 'party party-step'}>
       <div className="wall" aria-hidden>
         <div>
           {covers.map((hash) => (
@@ -58,6 +59,7 @@ function Step({ children }: { children: ReactNode }) {
         </div>
       </div>
       {children}
+      {aside}
     </main>
   )
 }
@@ -115,11 +117,13 @@ function People({ people, onPick }: { people: readonly Person[]; onPick: (person
 export function Welcome({
   queue,
   shared,
+  guestUrl,
   person,
   onDone,
 }: {
   queue: QueueState
   shared: boolean
+  guestUrl: string
   /** Somebody we know who hasn't said what they play. Skips the name. */
   person?: Person
   onDone?: (personId: string, next: 'pick' | '') => void
@@ -181,7 +185,7 @@ export function Welcome({
   // come first. On somebody's own phone most answers are new.
   if (shared) {
     return (
-      <Step>
+      <Step aside={<UsePhone queue={queue} guestUrl={guestUrl} />}>
         <h1>Who’s picking?</h1>
         {known}
         {form}

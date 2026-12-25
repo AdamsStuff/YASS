@@ -76,6 +76,11 @@ export function queueFilePath(): string {
   return join(appConfigDir(), 'queue.json')
 }
 
+/** The Wi-Fi for guests. See `queue/wifi.ts` for why it isn't in the queue. */
+export function wifiFilePath(): string {
+  return join(appConfigDir(), 'wifi.json')
+}
+
 /**
  * Everything the app can rebuild: derived media, a fetched ffmpeg, logs, and
  * Chromium's own state.

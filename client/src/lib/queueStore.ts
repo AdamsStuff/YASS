@@ -9,7 +9,7 @@
  * no queue behind it, so it shows none.
  */
 
-import { useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 
 import type {
   BandSlots,
@@ -18,6 +18,7 @@ import type {
   QueueRefusal,
   QueueState,
   UsualInstrument,
+  Wifi,
 } from '@shared/types'
 import { isConnected, onConnectionChange, onServerEvent } from './events'
 
@@ -75,6 +76,31 @@ function subscribe(listener: () => void): () => void {
 
 export function useQueue(): QueueState | null {
   return useSyncExternalStore(subscribe, () => current)
+}
+
+/**
+ * The Wi-Fi for guests, or null when there is none or this browser may not know.
+ * Asked for only when the queue says it changed. See `queue/wifi.ts`.
+ */
+export function useWifi({ wifi: change }: QueueState): Wifi | null {
+  const [wifi, setWifi] = useState<Wifi | null>(null)
+  useEffect(() => {
+    let current = true
+    void (async () => {
+      let next: Wifi | null = null
+      try {
+        const response = change === 0 ? null : await fetch('/api/queue/wifi')
+        if (response?.ok) next = ((await response.json()) as { wifi: Wifi | null }).wifi
+      } catch {
+        // Without it, the panel still says to join the Wi-Fi.
+      }
+      if (current) setWifi(next)
+    })()
+    return () => {
+      current = false
+    }
+  }, [change])
+  return wifi
 }
 
 // --- Asking for things ------------------------------------------------------
@@ -151,8 +177,8 @@ export const reseat = (
 // The host's own. The server answers 404 to anybody else.
 export const setUpParty = (setup: { slots: BandSlots; picks: number; spots: number }) =>
   send('PUT', '/setup', setup)
+export const setWifi = (wifi: Wifi | null) => send('PUT', '/wifi', { wifi })
 export const removePerson = (personId: string) => send('DELETE', `/people/${id(personId)}`)
-export const skipEntry = (entryId: string) => send('PUT', `/entries/${id(entryId)}/skip`)
 /** Puts a song directly before another, or last. */
 export const moveEntry = (entryId: string, beforeId: string | null) =>
   send('PUT', `/entries/${id(entryId)}/before`, { beforeId })

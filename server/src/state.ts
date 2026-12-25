@@ -31,6 +31,7 @@ import { MediaService } from './media/service.js'
 import { followGame } from './queue/follow.js'
 import type { PartyQueue } from './queue/queue.js'
 import { openQueue } from './queue/store.js'
+import { WifiStore } from './queue/wifi.js'
 import {
   applyEnvOverrides,
   bindingChanged,
@@ -109,10 +110,12 @@ export class AppState {
 
   /** Who is playing what next. This fork's addition; see `queue/queue.ts`. */
   readonly queue: PartyQueue
+  readonly wifi: WifiStore
 
-  private constructor(stored: Settings, queue: PartyQueue) {
+  private constructor(stored: Settings, queue: PartyQueue, wifi: WifiStore) {
     this.#stored = stored
     this.queue = queue
+    this.wifi = wifi
     this.#effective = applyEnvOverrides(stored)
 
     this.#watcher = new NowPlayingWatcher({
@@ -171,7 +174,7 @@ export class AppState {
 
   static async create(): Promise<AppState> {
     const { queue } = await openQueue()
-    const state = new AppState(await loadStoredSettings(), queue)
+    const state = new AppState(await loadStoredSettings(), queue, await WifiStore.open())
     await state.reloadLibrary()
     await state.reloadSourceIcons()
     await state.#watcher.start()

@@ -148,7 +148,7 @@ This fork's addition, kept in its own files so upstream merges stay easy.
 - **Seats are by instrument group**, not by chart: the limit is the plastic in the room.
 - **People are one list for the room, not an account per phone**, so that a shared laptop can
   sign anyone up. Their ids are not secrets: any device may sign up or remove anyone. Setting
-  the party up, removing people, starting a new party, and skipping, moving or removing
+  the party up, removing people, starting a new party, and moving or removing
   whole songs are `localOnly`.
 - **The saved queue may say a song is playing when it ended while the app was closed.**
   `followGame` settles that once `NowPlayingWatcher.firstRead` resolves, because the watcher
@@ -160,6 +160,9 @@ This fork's addition, kept in its own files so upstream merges stay easy.
   thing to drag needs markup and a branch in `Home`'s handler. Any device may move anyone, like
   signing them up; `PartyQueue.reseat` does it in one change, so a refusal moves nobody. Songs drag
   only for the host.
+- **The guests' Wi-Fi password is never in the queue**, which goes to every browser including ones
+  that came through a tunnel. The queue has a number that changes with it, and `/api/queue/wifi`
+  (`homeOnly`) has the details. `queue/wifi.ts` keeps it in `wifi.json`.
 - `openSpots` and `bestSpot` live in `shared/` so the client never offers a spot the server would
   refuse, and lights up the one the server would pick.
 

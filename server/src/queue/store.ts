@@ -142,7 +142,7 @@ export function parseQueue(raw: unknown): QueueState {
     entries.push(entries.length === 0 ? entry : { ...entry, startedAt: null })
   }
 
-  return { setupDone: raw.setupDone === true, ...parseSetup(raw), people, entries }
+  return { setupDone: raw.setupDone === true, ...parseSetup(raw), wifi: isNumber(raw.wifi) ? raw.wifi : 0, people, entries }
 }
 
 /** The host's choices from outside, each falling back to its default on its own. */

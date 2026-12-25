@@ -1,13 +1,15 @@
 /** The host's one page, on the computer running the app: what there is to play on, and who's here. */
 
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FocusEvent, type FormEvent } from 'react'
 
 import { INSTRUMENT_GROUPS, MAX_LIMIT, MAX_NAME_LENGTH, MAX_SLOTS, type QueueState } from '@shared/types'
 import {
   addPerson,
   removePerson,
   setUpParty,
+  setWifi,
   startNewParty,
+  useWifi,
   type Problem as Trouble,
 } from '../../lib/queueStore'
 import { Problem, Tap } from './parts'
@@ -76,6 +78,8 @@ export function HostSetup({ queue }: { queue: QueueState }) {
         ))}
       </div>
 
+      <WifiForm queue={queue} onProblem={setProblem} />
+
       <details>
         <summary>Keep it fair</summary>
         <ul className="steppers">
@@ -126,6 +130,72 @@ export function HostSetup({ queue }: { queue: QueueState }) {
         ) : null}
       </div>
     </main>
+  )
+}
+
+/**
+ * Saved on the way out rather than with a button, like everything else here.
+ * The way out of the two fields together, or it would save a name with no
+ * password on the way from one to the other.
+ */
+function WifiForm({
+  queue,
+  onProblem,
+}: {
+  queue: QueueState
+  onProblem: (problem: Trouble) => void
+}) {
+  const saved = useWifi(queue)
+  const [draft, setDraft] = useState({ name: '', password: '' })
+  useEffect(() => {
+    if (saved) setDraft(saved)
+  }, [saved])
+
+  const save = async () => {
+    const next = { name: draft.name.trim(), password: draft.password.trim() }
+    if (next.name === (saved?.name ?? '') && next.password === (saved?.password ?? '')) return
+    if (next.name === '' && next.password !== '') return onProblem('Add the name of the Wi-Fi too.')
+    if (next.password !== '' && next.password.length < 8) {
+      return onProblem('Wi-Fi passwords have at least 8 characters. Check it and try again.')
+    }
+    onProblem((await setWifi(next.name === '' ? null : next)).problem)
+  }
+
+  return (
+    <>
+      <h2>Wi-Fi for guests</h2>
+      <p className="soft">
+        Optional. The TV and shared laptop then show a code that joins it. Anyone who can see those
+        screens can use it.
+      </p>
+      <div
+        className="wifi-form"
+        onBlur={(event: FocusEvent) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) void save()
+        }}
+      >
+        <input
+          aria-label="Wi-Fi name"
+          placeholder="Wi-Fi name"
+          autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          maxLength={32}
+          value={draft.name}
+          onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+        />
+        <input
+          aria-label="Wi-Fi password"
+          placeholder="Password"
+          autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          maxLength={63}
+          value={draft.password}
+          onChange={(event) => setDraft({ ...draft, password: event.target.value })}
+        />
+      </div>
+    </>
   )
 }
 

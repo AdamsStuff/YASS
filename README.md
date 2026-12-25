@@ -56,7 +56,11 @@ the room, and people join each other's songs with a tap.
    halfway stays at the front, in case you restarted it.
 
 To share one laptop, choose **This is a laptop everyone shares**. It then asks who's joining each
-time.
+time, and shows a code for anyone who'd rather use their phone.
+
+To help guests get on your Wi-Fi, enter its name and password in **Set up**. The TV and shared laptop
+then show a code that joins it. The password is stored as plain text in `wifi.json` in YASS's own
+settings folder, and YASS only gives it to devices already on your network.
 
 YASS keeps it even by itself:
 
@@ -67,7 +71,8 @@ YASS keeps it even by itself:
 - The TV and shared laptop name someone who hasn't played much beside each open spot.
 
 You can change both numbers in **Set up** > **Keep it fair**. On the computer that runs YARG, you
-can also drag songs up and down, or use **Change order** to skip, move or remove them.
+can also drag songs up and down to change the order. While you're dragging one, a spot to remove it
+appears at the bottom.
 
 Anyone who can open the page can add or remove sign-ups. Only that computer can change the order.
 

@@ -8,7 +8,7 @@ import type {
   QueueState,
   UsualInstrument,
 } from '@shared/types'
-import { headline, nowSong, openGroups, suggestions } from './partyView'
+import { headline, nowSong, openGroups, suggestions, wifiCode } from './partyView'
 
 const person = (name: string, instrument: UsualInstrument, played = 0): Person => ({
   id: name,
@@ -41,6 +41,7 @@ const queue = (people: Person[], ...entries: QueueEntry[]): QueueState => ({
   slots: { guitar: 1, bass: 1, drums: 1, keys: 0, vocals: 1 },
   picks: 5,
   spots: 2,
+  wifi: 0,
   people,
   entries,
 })
@@ -86,6 +87,16 @@ describe('who is asked to fill a spot', () => {
     assert.deepEqual(asks(x, queue([cat, ann], x)), ['Ann on drums'])
     const held = ['a', 'b'].map((id) => entry(id, { Ann: 'drums' }))
     assert.deepEqual(asks(x, queue([ann], ...held, x)), [])
+  })
+})
+
+describe('the Wi-Fi code', () => {
+  it('escapes what the format uses itself, and says when there is no password', () => {
+    assert.equal(
+      wifiCode({ name: 'Bob; "Home"', password: 'a\\b:c,d12' }),
+      'WIFI:T:WPA;S:Bob\\; \\"Home\\";P:a\\\\b\\:c\\,d12;;',
+    )
+    assert.equal(wifiCode({ name: 'Open', password: '' }), 'WIFI:T:nopass;S:Open;;')
   })
 })
 

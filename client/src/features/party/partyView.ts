@@ -9,6 +9,7 @@ import {
   type QueueEntry,
   type QueueState,
   type UsualInstrument,
+  type Wifi,
 } from '@shared/types'
 
 export const INSTRUMENT_NAMES: Record<InstrumentGroup, string> = {
@@ -116,4 +117,12 @@ export function headline(queue: QueueState, personId: string | null): string {
     if (index > 0) return `You’re up in ${index + 1} songs`
   }
   return waitingSongs(queue).length > 0 ? 'Jump in on a song' : 'Pick the first song'
+}
+
+/** What phone cameras read as "join this network". */
+export function wifiCode({ name, password }: Wifi): string {
+  const escape = (text: string) => text.replace(/[\\;,:"]/g, '\\$&')
+  return password === ''
+    ? `WIFI:T:nopass;S:${escape(name)};;`
+    : `WIFI:T:WPA;S:${escape(name)};P:${escape(password)};;`
 }

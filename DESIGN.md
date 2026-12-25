@@ -385,13 +385,16 @@ none of the token rules below apply there. Its own rules:
   people are faces to tap. Someone with no single instrument gets every colour. Nothing drifts when
   the device asks for less motion.
 - **Hold, then drag** to move people, and songs for the host. What's lifted follows the finger, and
-  yellow marks where it would land. Everything it does can also be done by tapping.
+  yellow marks where it would land. A song dropped on the bar at
+  the bottom is removed. People can also be moved by tapping, and songs with the arrow keys.
+- **A shared screen offers a way around itself.** "Do this on your phone" sits beside the list, with
+  one code to join the Wi-Fi, if the host has given it, and one to open the party.
 - **Colour does three jobs.** A card takes its cover's colour, blurred and darkened until white
   text always reads. Each instrument keeps one colour everywhere. Yellow means "tap this" or "this
   is about you", and nothing else.
 - **Red Hat Display throughout, in sentence case.** No outlines, shadows or uppercase labels.
 - **Controls are 48px or taller**, and anything that removes a person or a song asks once first,
-  by turning red in place.
+  in red.
 - **The TV screen has no buttons and never scrolls.** It is sized by the screen it is on.
 
 The song browser keeps YARG's look, and a party reaches it from **Browse everything**.

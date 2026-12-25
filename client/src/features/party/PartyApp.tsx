@@ -77,6 +77,7 @@ export function PartyApp() {
       <Welcome
         queue={queue}
         shared={owner.shared}
+        guestUrl={guestUrl}
         onDone={(person, next) => {
           if (owner.shared) setGuest(person)
           else setDeviceOwner({ shared: false, personId: person })
@@ -85,8 +86,10 @@ export function PartyApp() {
       />
     )
   }
-  if (me && !me.instrument) return <Welcome queue={queue} shared={owner.shared} person={me} />
+  if (me && !me.instrument) return (
+    <Welcome queue={queue} shared={owner.shared} guestUrl={guestUrl} person={me} />
+  )
   if (page === 'pick' && me) return <PickSongs queue={queue} me={me} />
   if (page === 'me' && me) return <Me queue={queue} me={me} />
-  return <Home queue={queue} me={owner.shared ? null : me} isHost={isHost} />
+  return <Home queue={queue} me={owner.shared ? null : me} isHost={isHost} guestUrl={guestUrl} />
 }

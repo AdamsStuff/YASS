@@ -3,12 +3,11 @@
  * join. Nobody touches it, so it has no buttons, and it fits on one screen.
  */
 
-import { useMemo } from 'react'
-import qrcode from 'qrcode-generator'
-
 import type { QueueState } from '@shared/types'
+import { useWifi } from '../../lib/queueStore'
 import { useNowPlaying } from '../../lib/useNowPlaying'
 import { Bubbles } from './parts'
+import { PhoneCodes } from './Phones'
 import { nowSong, suggestions, waitingSongs } from './partyView'
 
 /** As many as fit beside a large title without scrolling. */
@@ -16,6 +15,7 @@ const COMING_UP = 3
 
 export function Tv({ queue, guestUrl }: { queue: QueueState; guestUrl: string }) {
   const { nowPlaying } = useNowPlaying()
+  const wifi = useWifi(queue)
   const waiting = waitingSongs(queue)
   const now = nowSong(queue, nowPlaying)
   // Between songs the next band is the news, so it takes the big spot.
@@ -64,45 +64,8 @@ export function Tv({ queue, guestUrl }: { queue: QueueState; guestUrl: string })
       </ol>
 
       <footer className="tv-join">
-        <Qr value={guestUrl} />
-        <div>
-          <p>
-            <strong>Scan to join in</strong>
-          </p>
-          <p className="soft">{guestUrl.replace(/^https?:\/\//, '')}</p>
-        </div>
+        <PhoneCodes guestUrl={guestUrl} wifi={wifi} />
       </footer>
     </main>
-  )
-}
-
-/** Dark on light, because some phones can't read the reverse. Drawn here so it works offline. */
-function Qr({ value }: { value: string }) {
-  const { path, span } = useMemo(() => {
-    const code = qrcode(0, 'L')
-    code.addData(value)
-    code.make()
-
-    const count = code.getModuleCount()
-    const parts: string[] = []
-    for (let row = 0; row < count; row += 1) {
-      for (let col = 0; col < count; col += 1) {
-        // Four empty modules all round is what the standard asks for.
-        if (code.isDark(row, col)) parts.push(`M${col + 4} ${row + 4}h1v1h-1z`)
-      }
-    }
-    return { path: parts.join(''), span: count + 8 }
-  }, [value])
-
-  return (
-    <svg
-      viewBox={`0 0 ${span} ${span}`}
-      role="img"
-      aria-label={`QR code for ${value}`}
-      shapeRendering="crispEdges"
-    >
-      <path d={`M0 0h${span}v${span}H0z`} fill="#fff" />
-      <path d={path} fill="#000" />
-    </svg>
   )
 }

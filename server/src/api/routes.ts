@@ -284,7 +284,7 @@ export function createApiRoutes(state: AppState, binding: Binding): Hono {
     })
   })
 
-  api.route('/queue', createQueueRoutes(state.queue, (id) => state.songById(id)))
+  api.route('/queue', createQueueRoutes(state.queue, (id) => state.songById(id), state.wifi))
 
   // --- Source icons ---------------------------------------------------------
 

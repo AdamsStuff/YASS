@@ -13,6 +13,9 @@
  * configuration to the party is not.
  */
 
+import { BlockList, isIPv6 } from 'node:net'
+import { networkInterfaces } from 'node:os'
+
 import type { Context, MiddlewareHandler } from 'hono'
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
@@ -43,6 +46,39 @@ export function isLocalRequest(c: Context): boolean {
   if (!address) return false
 
   return LOOPBACK.has(address)
+}
+
+/** Private and link-local addresses, which only something in the building can have. */
+const PRIVATE_ADDRESS =
+  /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)|^f[cd][0-9a-f]{2}:|^fe[89ab][0-9a-f]:/i
+
+/**
+ * Private, or on a network this computer is on itself: IPv6 gives everything in
+ * the house a public address. Read each time, because laptops change networks.
+ */
+function isHomeAddress(raw: string): boolean {
+  const address = raw.replace(/^::ffff:/i, '').replace(/%.*$/, '')
+  if (PRIVATE_ADDRESS.test(address)) return true
+
+  const networks = new BlockList()
+  for (const { cidr, family } of Object.values(networkInterfaces()).flatMap((all) => all ?? [])) {
+    const [base, prefix] = cidr?.split('/') ?? []
+    if (base && prefix) networks.addSubnet(base, Number(prefix), family === 'IPv6' ? 'ipv6' : 'ipv4')
+  }
+  return networks.check(address, isIPv6(address) ? 'ipv6' : 'ipv4')
+}
+
+/**
+ * For what guests in the house may see and nobody else: this computer, or one
+ * on the same network. The same rule about proxies, for the same reason, since
+ * a tunnel's visitors all arrive from this machine.
+ */
+export const homeOnly: MiddlewareHandler = async (c, next) => {
+  const forwarded = PROXY_HEADERS.some((header) => c.req.header(header))
+  const isHome = !forwarded && isHomeAddress(remoteAddress(c) ?? '')
+  if (!isHome && !isLocalRequest(c)) return c.json({ error: 'Not found' }, 404)
+
+  await next()
 }
 
 /**

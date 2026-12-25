@@ -12,8 +12,8 @@
  * that can be picked up) and is read back when it is dropped, because the list
  * can change underneath a drag. The server has the last word on what it meant.
  *
- * Never the only way to do anything: tapping bubbles and the host's buttons
- * cover the same ground for a keyboard or a screen reader.
+ * Never the only way to do anything: tapping bubbles moves people, and the
+ * host's songs answer to the arrow keys and Delete.
  */
 
 import { useEffect, useRef, type RefObject } from 'react'
@@ -22,8 +22,10 @@ import { useEffect, useRef, type RefObject } from 'react'
 const HOLD_MS = 350
 /** How far a finger may wander while holding, or a mouse before it means it. */
 const SLOP = 8
-/** How close to the top or bottom a drag has to be to scroll the list. */
-const EDGE = 110
+/** How close to the top or bottom a drag has to be to scroll the list. More at
+    the bottom, where the bar with its bin covers the last of it. */
+const EDGE_TOP = 110
+const EDGE_BOTTOM = 170
 
 export interface Drop {
   /** What was picked up. Taken then, so a list that moves can't change it. */
@@ -68,13 +70,16 @@ export function useDrag(page: RefObject<HTMLElement | null>, onDrop: (drop: Drop
       ghost.style.translate = `${at.x - start.x}px ${at.y - start.y}px`
 
       const page = root.getBoundingClientRect()
-      if (at.y < page.top + EDGE) root.scrollTop -= 8
-      else if (at.y > page.bottom - EDGE) root.scrollTop += 8
-
       const under = document
         .elementFromPoint(at.x, at.y)
         ?.closest<HTMLElement>(`[data-kind="${held.kind}"]`)
       pointAt(under && root.contains(under) && under !== source ? under : null)
+
+      // Not while aiming for the bin, or the list would run away underneath.
+      if (over?.dataset.remove === undefined) {
+        if (at.y < page.top + EDGE_TOP) root.scrollTop -= 8
+        else if (at.y > page.bottom - EDGE_BOTTOM) root.scrollTop += 8
+      }
       frame = requestAnimationFrame(follow)
     }
 
@@ -94,6 +99,7 @@ export function useDrag(page: RefObject<HTMLElement | null>, onDrop: (drop: Drop
       // Inside the page, for its colours. Last, where React never looks.
       root.append(ghost)
       source.dataset.lifted = ''
+      root.dataset.dragging = held.kind
       navigator.vibrate?.(15)
       follow()
     }
@@ -105,6 +111,7 @@ export function useDrag(page: RefObject<HTMLElement | null>, onDrop: (drop: Drop
       ghost?.remove()
       ghost = null
       source?.removeAttribute('data-lifted')
+      root.removeAttribute('data-dragging')
       source = null
       pointer = -1
     }

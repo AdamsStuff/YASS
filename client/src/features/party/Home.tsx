@@ -1,6 +1,6 @@
 /** The list everyone spends the night on: what is playing, what is coming up, and Join. */
 
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 
 import type { InstrumentGroup, Person, QueueEntry, QueueState } from '@shared/types'
 import {
@@ -9,7 +9,6 @@ import {
   moveEntry,
   removeEntry,
   reseat,
-  skipEntry,
   unpickSong,
   type Problem as Trouble,
 } from '../../lib/queueStore'
@@ -25,6 +24,7 @@ import {
   suggestions,
   waitingSongs,
 } from './partyView'
+import { UsePhone } from './Phones'
 import { useDrag, type Drop } from './useDrag'
 
 /** Open spots only get a name beside them this close to being played. */
@@ -34,21 +34,28 @@ export function Home({
   queue,
   me,
   isHost,
+  guestUrl,
 }: {
   queue: QueueState
   /** Whose phone this is, or null on a shared laptop. */
   me: Person | null
   isHost: boolean
+  guestUrl: string
 }) {
-  const [arranging, setArranging] = useState(false)
   const playing = nowSong(queue, useNowPlaying().nowPlaying)
   const waiting = waitingSongs(queue)
   const left = me ? queue.picks - picksOf(queue, me.id).length : 0
 
   const page = useRef<HTMLElement>(null)
   const [problem, setProblem] = useState<Trouble>(null)
+  /** The song the host wants gone, until they say so twice. */
+  const [removing, setRemoving] = useState<string | null>(null)
+  const doomed = waiting.find(({ id }) => id === removing)
+
   useDrag(page, async ({ held, target, after }: Drop) => {
-    if (held.kind === 'song') {
+    if (held.kind === 'song' && target.remove !== undefined) {
+      setRemoving(held.entry!)
+    } else if (held.kind === 'song') {
       const from = waiting.findIndex(({ id }) => id === held.entry)
       const onto = waiting.findIndex(({ id }) => id === target.entry)
       const before = onto + (after ? 1 : 0)
@@ -69,7 +76,7 @@ export function Home({
   })
 
   return (
-    <main ref={page} className="party">
+    <main ref={page} className={me ? 'party' : 'party party-shared'}>
       <header className="home-head">
         <h1>{headline(queue, me?.id ?? null)}</h1>
         <nav>
@@ -90,6 +97,8 @@ export function Home({
         </nav>
       </header>
 
+      {me ? null : <UsePhone queue={queue} guestUrl={guestUrl} />}
+
       {playing ? (
         <section className="now" aria-label="Playing now">
           <Glow hash={playing.hash} />
@@ -107,14 +116,7 @@ export function Home({
 
       {waiting.length > 0 ? (
         <>
-          <div className="list-head">
-            <h2>Coming up</h2>
-            {isHost ? (
-              <Tap look="text" aria-pressed={arranging} onClick={() => setArranging(!arranging)}>
-                {arranging ? 'Done' : 'Change order'}
-              </Tap>
-            ) : null}
-          </div>
+          <h2>Coming up</h2>
           <ol className="cards">
             {waiting.map((entry, index) => (
               <Upcoming
@@ -124,7 +126,8 @@ export function Home({
                 queue={queue}
                 me={me}
                 isHost={isHost}
-                arranging={arranging && isHost}
+                onRemove={() => setRemoving(entry.id)}
+                onProblem={setProblem}
               />
             ))}
           </ol>
@@ -140,9 +143,32 @@ export function Home({
 
       <div className="bottom">
         <Problem>{problem}</Problem>
-        <a className={`tap ${waiting.length === 0 ? 'tap-go' : 'tap-plain'}`} href="#pick">
-          {me ? (left > 0 ? `Pick songs · ${left} left` : 'See your picks') : 'Pick songs'}
-        </a>
+        {isHost && doomed ? (
+          <>
+            <p className="bottom-ask" role="alert">
+              Remove <strong dir="auto">{doomed.name}</strong>?
+            </p>
+            <Tap onClick={() => setRemoving(null)}>Keep it</Tap>
+            <Tap
+              className="tap-danger"
+              onClick={async () => {
+                setRemoving(null)
+                setProblem((await removeEntry(doomed.id)).problem)
+              }}
+            >
+              Remove
+            </Tap>
+          </>
+        ) : (
+          <a className={`tap ${waiting.length === 0 ? 'tap-go' : 'tap-plain'}`} href="#pick">
+            {me ? (left > 0 ? `Pick songs · ${left} left` : 'See your picks') : 'Pick songs'}
+          </a>
+        )}
+        {isHost ? (
+          <div className="bin" data-kind="song" data-remove="" aria-hidden>
+            Drop here to remove
+          </div>
+        ) : null}
       </div>
     </main>
   )
@@ -154,14 +180,16 @@ function Upcoming({
   queue,
   me,
   isHost,
-  arranging,
+  onRemove,
+  onProblem,
 }: {
   entry: QueueEntry
   index: number
   queue: QueueState
   me: Person | null
   isHost: boolean
-  arranging: boolean
+  onRemove: () => void
+  onProblem: (problem: Trouble) => void
 }) {
   /** The bubble whose tap needs an answer first. */
   const [asking, setAsking] = useState<Spot | null>(null)
@@ -171,6 +199,28 @@ function Upcoming({
     const { problem } = await request
     setProblem(problem)
     if (problem === null) setAsking(null)
+  }
+
+  // The keyboard's way to do what the host drags. A row loses its focus when it
+  // moves in the page, which would send them back to the top after every step.
+  const head = useRef<HTMLDivElement>(null)
+  const moved = useRef(false)
+  useLayoutEffect(() => {
+    if (moved.current) head.current?.focus()
+    moved.current = false
+  }, [index])
+  const press = async (event: KeyboardEvent) => {
+    const waiting = waitingSongs(queue)
+    if (event.key === 'Delete' || event.key === 'Backspace') return onRemove()
+    const up = event.key === 'ArrowUp' && index > 0
+    const down = event.key === 'ArrowDown' && index < waiting.length - 1
+    if (!up && !down) return
+    event.preventDefault()
+    moved.current = true
+    const before = waiting[up ? index - 1 : index + 2]?.id ?? null
+    const { problem } = await moveEntry(entry.id, before)
+    if (problem !== null) moved.current = false
+    onProblem(problem)
   }
 
   const tap = (spot: Spot) => {
@@ -192,7 +242,18 @@ function Upcoming({
       <Glow hash={entry.hash} />
       <div
         className="card-head"
-        {...(isHost ? { 'data-kind': 'song', 'data-entry': entry.id, 'data-held': '' } : {})}
+        {...(isHost
+          ? {
+              ref: head,
+              'data-kind': 'song',
+              'data-entry': entry.id,
+              'data-held': '',
+              tabIndex: 0,
+              role: 'button',
+              'aria-label': `${entry.name}. Arrow keys move it, Delete removes it.`,
+              onKeyDown: (event: KeyboardEvent) => void press(event),
+            }
+          : {})}
       >
         <Cover hash={entry.hash} name={entry.name} />
         <div className="song-text">
@@ -201,18 +262,14 @@ function Upcoming({
         </div>
         {index === 0 ? <span className="card-next">Next</span> : null}
       </div>
-      {arranging ? (
-        <Arrange entry={entry} index={index} queue={queue} onProblem={setProblem} />
-      ) : (
-        <Bubbles
-          entry={entry}
-          queue={queue}
-          me={me}
-          asked={index < SOON ? suggestions(entry, queue) : []}
-          onTap={tap}
-        />
-      )}
-      {asking && !arranging ? (
+      <Bubbles
+        entry={entry}
+        queue={queue}
+        me={me}
+        asked={index < SOON ? suggestions(entry, queue) : []}
+        onTap={tap}
+      />
+      {asking ? (
         <div className="choices">
           {asking.personId === null ? (
             <WhoJoins entry={entry} instrument={asking.instrument} queue={queue} act={act} />
@@ -264,65 +321,5 @@ function WhoJoins({
         I’m new
       </a>
     </>
-  )
-}
-
-/**
- * The host's say over one song. Dragging does the same on a list that isn't
- * moving; buttons also work without a pointer. The first one down says "skip":
- * that is what the host is thinking when a band isn't ready.
- */
-function Arrange({
-  entry,
-  index,
-  queue,
-  onProblem,
-}: {
-  entry: QueueEntry
-  index: number
-  queue: QueueState
-  onProblem: (problem: Trouble) => void
-}) {
-  const [removing, setRemoving] = useState(false)
-  const moved = useRef<HTMLButtonElement | null>(null)
-
-  // Moving a row in the page drops its focus, which would send somebody using
-  // the keyboard back to the top after every step.
-  useLayoutEffect(() => {
-    moved.current?.focus()
-    moved.current = null
-  }, [index])
-
-  const waiting = waitingSongs(queue)
-  const above = waiting[index - 1]
-
-  const change = async (button: HTMLButtonElement, request: Promise<{ problem: Trouble }>) => {
-    moved.current = button
-    const { problem } = await request
-    if (problem !== null) moved.current = null
-    onProblem(problem)
-  }
-
-  return (
-    <div role="group" aria-label={`Change ${entry.name}`} className="arrange">
-      {above ? (
-        <Tap onClick={(event) => void change(event.currentTarget, moveEntry(entry.id, above.id))}>Up</Tap>
-      ) : null}
-      {index < waiting.length - 1 ? (
-        <Tap onClick={(event) => void change(event.currentTarget, skipEntry(entry.id))}>
-          {index === 0 ? 'Skip' : 'Down'}
-        </Tap>
-      ) : null}
-      <Tap
-        className={removing ? 'tap-danger' : ''}
-        onBlur={() => setRemoving(false)}
-        onClick={async () => {
-          setRemoving(!removing)
-          if (removing) onProblem((await removeEntry(entry.id)).problem)
-        }}
-      >
-        {removing ? 'Really remove?' : 'Remove'}
-      </Tap>
-    </div>
   )
 }

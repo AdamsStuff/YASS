@@ -4,7 +4,7 @@
  * Anyone in the room may sign anyone up or take them off again: people share a
  * laptop, and there are no accounts to check against. What stays with the host
  * is the setup, meaning the instruments and limits, removing people from the party, and
- * starting a new one, and the running order: skipping, moving and removing whole
+ * starting a new one, and the running order: moving and removing whole
  * songs. Those use the same `localOnly` guard as the settings.
  *
  * Every success answers with the whole queue, so a browser whose event stream
@@ -16,7 +16,8 @@ import { Hono, type Context } from 'hono'
 import type { QueueRefusal, Song } from '@shared/types.js'
 import type { PartyQueue } from '../queue/queue.js'
 import { isInstrument, isUsualInstrument, parseSetup } from '../queue/store.js'
-import { localOnly } from './local.js'
+import { parseWifi, type WifiStore } from '../queue/wifi.js'
+import { homeOnly, localOnly } from './local.js'
 
 const NOT_FOUND: ReadonlySet<QueueRefusal> = new Set([
   'unknownEntry',
@@ -37,6 +38,7 @@ async function readBody(c: Context): Promise<Record<string, unknown>> {
 export function createQueueRoutes(
   queue: PartyQueue,
   findSong: (id: string) => Song | undefined,
+  wifi: WifiStore,
 ): Hono {
   const api = new Hono()
 
@@ -50,6 +52,11 @@ export function createQueueRoutes(
   })
 
   api.get('/', (c) => c.json(queue.state))
+
+  // --- Anyone at home -------------------------------------------------------
+
+  /** A password, though one that whoever may ask for it is already using. */
+  api.get('/wifi', homeOnly, (c) => c.json({ wifi: wifi.value }))
 
   // --- Anyone ---------------------------------------------------------------
 
@@ -122,17 +129,22 @@ export function createQueueRoutes(
     return c.json({ queue: queue.state })
   })
 
+  api.put('/wifi', localOnly, async (c) => {
+    const { wifi: raw } = await readBody(c)
+    const next = parseWifi(raw)
+    // Null is a real answer, "none", and anything unusable must not become it.
+    if (next === null && raw !== null) return malformed(c)
+    await wifi.set(next)
+    queue.wifiChanged(next !== null)
+    return c.json({ queue: queue.state })
+  })
+
   api.delete('/people/:id', localOnly, (c) => {
     queue.removePerson(c.req.param('id'))
     return c.json({ queue: queue.state })
   })
 
-  // `PUT` for these two, for the reason given at the new party below.
-  api.put('/entries/:id/skip', localOnly, (c) => {
-    const result = queue.skip(c.req.param('id'))
-    return result.ok ? c.json({ queue: queue.state }) : refused(c, result.reason)
-  })
-
+  // `PUT`, for the reason given at the new party below.
   api.put('/entries/:id/before', localOnly, async (c) => {
     const { beforeId } = await readBody(c)
     // Null is a real answer, "last", so a missing field can't be read as one.
