@@ -176,6 +176,7 @@ function parsePerson(raw: unknown): Person | null {
     name: raw.name,
     instrument: isUsualInstrument(raw.instrument) ? raw.instrument : null,
     played: isNumber(raw.played) ? raw.played : 0,
+    lastTurn: isNumber(raw.lastTurn) ? raw.lastTurn : null,
   }
 }
 

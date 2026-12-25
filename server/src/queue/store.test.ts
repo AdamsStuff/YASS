@@ -51,7 +51,7 @@ describe('openQueue', () => {
     first.queue.setUp({ slots: { ...DEFAULT_BAND_SLOTS, guitar: 2 }, picks: 7, spots: 3 })
     first.queue.pick(song('A'), ann)
     first.queue.pick(song('B'), ann)
-    first.queue.songStarted({ hash: 'B', id: 'B' })
+    first.queue.songStarted({ hash: 'B', id: 'B', name: 'B', artist: '' })
     await first.flush()
 
     const second = await openQueue(path)
@@ -63,7 +63,7 @@ describe('openQueue', () => {
     const first = await openQueue(path, { now: () => 0 })
     const ann = addAnn(first.queue)
     first.queue.pick(song('A'), ann)
-    first.queue.songStarted({ hash: 'A', id: 'A' })
+    first.queue.songStarted({ hash: 'A', id: 'A', name: 'A', artist: '' })
     await first.flush()
 
     const second = await openQueue(path, { now: () => 200_000 })

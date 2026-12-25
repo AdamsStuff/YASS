@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import type {
-  InstrumentGroup,
-  Person,
-  QueueEntry,
-  QueueState,
-  UsualInstrument,
+import {
+  bestSpot,
+  type InstrumentGroup,
+  type Person,
+  type QueueEntry,
+  type QueueState,
+  type UsualInstrument,
 } from '@shared/types'
 import { headline, nowSong, openGroups, suggestions, wifiCode } from './partyView'
 
@@ -15,6 +16,7 @@ const person = (name: string, instrument: UsualInstrument, played = 0): Person =
   name,
   instrument,
   played,
+  lastTurn: null,
 })
 
 const entry = (
@@ -87,6 +89,19 @@ describe('who is asked to fill a spot', () => {
     assert.deepEqual(asks(x, queue([cat, ann], x)), ['Ann on drums'])
     const held = ['a', 'b'].map((id) => entry(id, { Ann: 'drums' }))
     assert.deepEqual(asks(x, queue([ann], ...held, x)), [])
+  })
+})
+
+describe('the spot a phone lights up', () => {
+  it('is never one the server would refuse', () => {
+    const held = ['a', 'b'].map((id) => entry(id, { Ann: 'drums', Dan: 'drums' }))
+    const x = entry('x')
+    const state = queue([], ...held, x)
+    assert.equal(bestSpot(x, state, person('Ann', 'drums')), null)
+    assert.equal(bestSpot(x, state, person('Bob', 'drums')), 'drums')
+    assert.equal(bestSpot(x, state, person('Dan', 'any')), 'guitar')
+    // Their own pick is outside the limit.
+    assert.equal(bestSpot(entry('x', {}, { pickedBy: ['Ann'] }), state, person('Ann', 'drums')), 'drums')
   })
 })
 

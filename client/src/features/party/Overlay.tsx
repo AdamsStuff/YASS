@@ -23,8 +23,9 @@ export function Overlay({
   guestUrl: string
   corner: string
 }) {
-  const { nowPlaying } = useNowPlaying()
-  const shown = queue !== null && nowSong(queue, nowPlaying) === null
+  const { nowPlaying, settled } = useNowPlaying()
+  // Not until YARG's side is known either, or it would flash up over a song.
+  const shown = queue !== null && settled && nowSong(queue, nowPlaying) === null
 
   // How the window learns that a song has started. See `OVERLAY_TITLE`.
   useEffect(() => {

@@ -15,7 +15,7 @@ export function followGame(queue: PartyQueue, watcher: NowPlayingWatcher): () =>
 
   const follow = ({ playing, song }: NowPlaying) => {
     if (stopped) return
-    if (playing && song) queue.songStarted({ hash: song.hash, id: song.libraryId })
+    if (playing && song) queue.songStarted({ ...song, id: song.libraryId })
     else queue.songEnded()
   }
 
