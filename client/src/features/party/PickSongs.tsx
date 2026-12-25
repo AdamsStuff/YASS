@@ -2,18 +2,20 @@
  * Picking songs, a few at once.
  *
  * Nobody scrolls four thousand songs at a party, so before anything is typed
- * this offers a short handful that have a part for the person picking. The full
- * browser, with its filters and previews, is a link away.
+ * this offers a short random handful. It doesn't look at what the person plays:
+ * the libraries this is for chart every song for every instrument, and whoever
+ * picks a song doesn't have to be on it. The full browser, with its filters and
+ * previews, is a link away.
  */
 
 import { useDeferredValue, useMemo, useState } from 'react'
 
-import { songGroups, type Person, type QueueEntry, type QueueState, type Song } from '@shared/types'
+import type { Person, QueueEntry, QueueState, Song } from '@shared/types'
 import { pickSong, unpickSong, type Problem as Trouble } from '../../lib/queueStore'
 import { useLibrary } from '../../lib/useLibrary'
 import { EMPTY_FILTERS, filterSongs } from '../library/filtering'
 import { BackLink, Cover, Problem, Tap } from './parts'
-import { INSTRUMENT_NAMES, nameOf, picksOf, waitingSongs } from './partyView'
+import { nameOf, picksOf, waitingSongs } from './partyView'
 
 const HANDFUL = 12
 /** Past this, typing another word is quicker than scrolling. */
@@ -41,12 +43,8 @@ export function PickSongs({ queue, me }: { queue: QueueState; me: Person }) {
   const songs = library?.songs
   const ideas = useMemo(() => {
     void draw
-    return handful(
-      (songs ?? []).filter(
-        (song) => me.instrument === null || songGroups(song).includes(me.instrument),
-      ),
-    )
-  }, [songs, me.instrument, draw])
+    return handful(songs ?? [])
+  }, [songs, draw])
   const found = useMemo(
     () => (query === '' ? null : filterSongs(songs ?? [], { ...EMPTY_FILTERS, search: query }, 'band')),
     [songs, query],
@@ -80,13 +78,7 @@ export function PickSongs({ queue, me }: { queue: QueueState; me: Person }) {
 
       <div className="list-head">
         <h2>
-          {found === null
-            ? me.instrument
-              ? `Ideas with ${INSTRUMENT_NAMES[me.instrument].toLowerCase()}`
-              : 'Ideas'
-            : found.length === 0
-              ? 'Nothing found'
-              : 'Results'}
+          {found === null ? 'Ideas' : found.length === 0 ? 'Nothing found' : 'Results'}
         </h2>
         {found === null ? (
           <Tap look="text" onClick={() => setDraw(draw + 1)}>
@@ -140,7 +132,6 @@ function PickRow({
   onProblem: (problem: Trouble) => void
 }) {
   const { mine, note, full, toggle } = usePick(song, me, queue)
-  const noPart = me.instrument !== null && !songGroups(song).includes(me.instrument)
 
   return (
     <li>
@@ -156,7 +147,6 @@ function PickRow({
           <strong dir="auto">{song.name}</strong>
           <span dir="auto">{song.artist}</span>
           {note ? <em>{note}</em> : null}
-          {noPart && me.instrument ? <span>No {INSTRUMENT_NAMES[me.instrument].toLowerCase()} part</span> : null}
         </span>
         <span className="pick-mark" aria-hidden>
           {mine ? '✓' : '+'}
