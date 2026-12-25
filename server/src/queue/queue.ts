@@ -24,6 +24,7 @@
 import { randomUUID } from 'node:crypto'
 
 import {
+  bestSpot,
   MAX_NAME_LENGTH,
   openSpots,
   songGroups,
@@ -35,6 +36,7 @@ import {
   type QueueRefusal,
   type QueueState,
   type Song,
+  type UsualInstrument,
 } from '@shared/types.js'
 
 export const DEFAULT_BAND_SLOTS: Readonly<BandSlots> = {
@@ -156,7 +158,7 @@ export class PartyQueue {
   // --- People ---------------------------------------------------------------
 
   /** Put someone on the list, whether the host at the start or a latecomer. */
-  addPerson(name: string, instrument: InstrumentGroup | null = null): PersonResult {
+  addPerson(name: string, instrument: UsualInstrument | null = null): PersonResult {
     const tidy = tidyName(name)
     if (tidy === '') return refuse('invalidName')
 
@@ -170,7 +172,7 @@ export class PartyQueue {
   }
 
   /** Change what someone usually plays. Songs they are already in stay as they are. */
-  setInstrument(personId: string, instrument: InstrumentGroup): boolean {
+  setInstrument(personId: string, instrument: UsualInstrument): boolean {
     const { people } = this.#state
     if (!people.some((person) => person.id === personId)) return false
     this.#setState({
@@ -235,9 +237,8 @@ export class PartyQueue {
     }
     let mine: QueueEntry = { ...entry, pickedBy: [...entry.pickedBy, personId] }
     const seated = mine.players.some((player) => player.personId === personId)
-    if (!seated && person.instrument && openSpots(mine, this.#state.slots)[person.instrument]) {
-      mine = { ...mine, players: [...mine.players, { personId, instrument: person.instrument }] }
-    }
+    const instrument = seated ? null : bestSpot(mine, this.#state, person)
+    if (instrument) mine = { ...mine, players: [...mine.players, { personId, instrument }] }
 
     const place = this.#placeFor(person)
     const { entries } = this.#state

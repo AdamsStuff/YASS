@@ -153,7 +153,11 @@ This fork's addition, kept in its own files so upstream merges stay easy.
 - **The saved queue may say a song is playing when it ended while the app was closed.**
   `followGame` settles that once `NowPlayingWatcher.firstRead` resolves, because the watcher
   itself only reports changes.
-- `openSpots` lives in `shared/` so the client never offers a spot the server would refuse.
+- **Somebody's usual instrument is an answer given in advance, not a limit.** A pick seats them on
+  it straight away, and the bubbles under the picked song are where they change it. `any` means
+  `bestSpot` chooses: the open instrument with the fewest regulars.
+- `openSpots` and `bestSpot` live in `shared/` so the client never offers a spot the server would
+  refuse, and lights up the one the server would pick.
 
 ### The tray app
 

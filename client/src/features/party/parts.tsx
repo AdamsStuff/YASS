@@ -2,8 +2,14 @@
 
 import { useState, type ButtonHTMLAttributes } from 'react'
 
-import type { InstrumentGroup, Person, QueueEntry, QueueState } from '@shared/types'
-import { INSTRUMENT_GROUPS } from '@shared/types'
+import type {
+  InstrumentGroup,
+  Person,
+  QueueEntry,
+  QueueState,
+  UsualInstrument,
+} from '@shared/types'
+import { bestSpot, INSTRUMENT_GROUPS } from '@shared/types'
 import { GROUP_ART } from '../../design/assets'
 import { artUrl } from '../../lib/api'
 import { INSTRUMENT_NAMES, nameOf, openGroups } from './partyView'
@@ -69,6 +75,8 @@ export function Bubbles({
 }) {
   const open = openGroups(entry, queue)
   const seated = entry.players.some((player) => player.personId === me?.id)
+  const myTurn = asked.find((ask) => ask.person.id === me?.id)?.instrument
+  const mySpot = me && !seated ? (myTurn ?? bestSpot(entry, queue, me)) : null
   const spots = INSTRUMENT_GROUPS.flatMap((instrument): Spot[] => {
     const taken = entry.players.filter((player) => player.instrument === instrument)
     const free = open.includes(instrument) ? queue.slots[instrument] - taken.length : 0
@@ -87,13 +95,13 @@ export function Bubbles({
         // the same person would be asking them twice.
         const first = personId === null && spots.findIndex((s) => s.instrument === instrument && s.personId === null) === index
         const nudge = first ? asked.find((ask) => ask.instrument === instrument) : undefined
-        const forMe = first && me !== null && !seated && me.instrument === instrument
+        const forMe = first && mySpot === instrument
         const mine = personId !== null && personId === me?.id
 
         let label = name
         if (mine) label = 'You'
         else if (personId !== null) label = nameOf(queue, personId)
-        else if (forMe) label = nudge?.person.id === me.id ? 'Your turn' : 'Join'
+        else if (forMe) label = myTurn ? 'Your turn' : 'Join'
         else if (nudge && me === null) label = `${nudge.person.name}?`
 
         const look = [
@@ -133,26 +141,30 @@ export function Bubbles({
   )
 }
 
-/** Every instrument in the room, as one tap. */
+/** What somebody usually plays: every instrument in the room, or whatever is needed. */
 export function InstrumentPicker({
   queue,
   value,
   onPick,
 }: {
   queue: QueueState
-  value: InstrumentGroup | null
-  onPick: (instrument: InstrumentGroup) => void
+  value: UsualInstrument | null
+  onPick: (instrument: UsualInstrument) => void
 }) {
+  const choices: UsualInstrument[] = [
+    ...INSTRUMENT_GROUPS.filter((group) => queue.slots[group] > 0),
+    'any',
+  ]
   return (
     <div className="choices">
-      {INSTRUMENT_GROUPS.filter((group) => queue.slots[group] > 0).map((group) => (
+      {choices.map((group) => (
         <Tap
           key={group}
           look={value === group ? 'on' : 'plain'}
           aria-pressed={value === group}
           onClick={() => onPick(group)}
         >
-          {INSTRUMENT_NAMES[group]}
+          {group === 'any' ? 'Any instrument' : INSTRUMENT_NAMES[group]}
         </Tap>
       ))}
     </div>

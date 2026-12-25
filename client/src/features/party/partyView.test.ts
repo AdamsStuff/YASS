@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import type { InstrumentGroup, Person, QueueEntry, QueueState } from '@shared/types'
+import type {
+  InstrumentGroup,
+  Person,
+  QueueEntry,
+  QueueState,
+  UsualInstrument,
+} from '@shared/types'
 import { headline, nowSong, openGroups, suggestions } from './partyView'
 
-const person = (name: string, instrument: InstrumentGroup, played = 0): Person => ({
+const person = (name: string, instrument: UsualInstrument, played = 0): Person => ({
   id: name,
   name,
   instrument,
@@ -67,6 +73,12 @@ describe('who is asked to fill a spot', () => {
     const coming = ['a', 'b', 'c'].map((id) => entry(id, { Bob: 'drums' }, { pickedBy: ['Bob'] }))
     const x = entry('x')
     assert.deepEqual(asks(x, queue([ann, bob], ...coming, x)), ['Ann on drums'])
+  })
+
+  it('asks someone who plays anything once a song, where nobody else would', () => {
+    const dan = person('Dan', 'any')
+    assert.deepEqual(asks(entry('x'), queue([dan, bob])), ['Dan on guitar', 'Bob on drums'])
+    assert.deepEqual(asks(entry('x'), queue([dan])), ['Dan on guitar'])
   })
 
   it('leaves out anyone in the song already, or holding all the spots they can', () => {

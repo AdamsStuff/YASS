@@ -204,11 +204,13 @@ function WhoJoins({
   queue: QueueState
   act: (request: Promise<{ problem: Trouble }>) => Promise<void>
 }) {
-  // The people who usually play it first, so most answers are the first name.
+  // The people who usually play it first, then those who play anything, so most
+  // answers are the first name.
   // Anyone in the song already is left out, or a wrong tap would move them.
+  const rank = ({ instrument: usual }: Person) => (usual === instrument ? 0 : usual === 'any' ? 1 : 2)
   const people = queue.people
     .filter((person) => seatOf(entry, person.id) === null)
-    .sort((a, b) => Number(b.instrument === instrument) - Number(a.instrument === instrument))
+    .sort((a, b) => rank(a) - rank(b))
   return (
     <>
       <p className="soft">Who’s on {INSTRUMENT_NAMES[instrument].toLowerCase()}?</p>

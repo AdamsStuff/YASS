@@ -470,8 +470,15 @@ button.bubble-taken:hover .bubble-disc {
 .pick {
   cursor: pointer;
 }
-.pick[aria-pressed='true'] {
+.picked {
+  border-radius: 20px;
   background: var(--p-raised);
+}
+.pick-seat {
+  padding: 4px 14px 14px;
+}
+.pick-action .pick-seat {
+  padding-inline: 0;
 }
 .pick:disabled {
   opacity: 0.5;

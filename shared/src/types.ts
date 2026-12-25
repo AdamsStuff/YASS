@@ -589,11 +589,16 @@ export const MAX_NAME_LENGTH = 24
  * to be able to sign up everybody. So the id is not a secret: any device may
  * sign up, or remove, anyone.
  */
+export type UsualInstrument = InstrumentGroup | 'any'
+
 export interface Person {
   id: string
   name: string
-  /** What they usually play, so that joining a song takes one tap. Null until they say. */
-  instrument: InstrumentGroup | null
+  /**
+   * What they usually play, so that joining a song takes one tap. Null until
+   * they say. `any` leaves it to `bestSpot`.
+   */
+  instrument: UsualInstrument | null
   /** Songs played to the end at this party. What "played least" is measured by. */
   played: number
 }
@@ -693,5 +698,35 @@ export function openSpots(
 export function songGroups(song: Pick<Song, 'difficulties'>): InstrumentGroup[] {
   return INSTRUMENT_GROUPS.filter((group) =>
     INSTRUMENTS.some((part) => part.group === group && song.difficulties[part.key] !== null),
+  )
+}
+
+/**
+ * The spot somebody would usually take in a song, or null when it isn't open.
+ *
+ * For a person happy with anything, that is where the band is shortest of
+ * people: the open instrument with the fewest regulars. The songs they already
+ * hold it in count too, or they would be put on the same one all night.
+ *
+ * Shared so that the bubble a phone lights up is the one the server would pick.
+ */
+export function bestSpot(
+  entry: Pick<QueueEntry, 'instruments' | 'players'>,
+  { slots, people, entries }: Pick<QueueState, 'slots' | 'people' | 'entries'>,
+  person: Person,
+): InstrumentGroup | null {
+  const open = openSpots(entry, slots)
+  const usual = person.instrument
+  if (usual === null) return null
+  if (usual !== 'any') return open[usual] ? usual : null
+
+  const claims = (group: InstrumentGroup) =>
+    people.filter((other) => other.instrument === group).length +
+    entries.filter((other) =>
+      other.players.some((p) => p.personId === person.id && p.instrument === group),
+    ).length
+  // The sort is stable, so a tie goes to the usual instrument order.
+  return (
+    INSTRUMENT_GROUPS.filter((group) => open[group]).sort((a, b) => claims(a) - claims(b))[0] ?? null
   )
 }

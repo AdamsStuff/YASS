@@ -19,6 +19,7 @@ import {
   type QueueEntry,
   type QueuePlayer,
   type QueueState,
+  type UsualInstrument,
 } from '@shared/types.js'
 import { queueFilePath } from '../core/paths.js'
 import {
@@ -108,6 +109,8 @@ const isNumber = (value: unknown): value is number =>
 
 const GROUPS: ReadonlySet<unknown> = new Set(INSTRUMENT_GROUPS)
 export const isInstrument = (value: unknown): value is InstrumentGroup => GROUPS.has(value)
+export const isUsualInstrument = (value: unknown): value is UsualInstrument =>
+  value === 'any' || isInstrument(value)
 
 /**
  * Turn a saved file back into a queue, keeping whatever is usable.
@@ -171,7 +174,7 @@ function parsePerson(raw: unknown): Person | null {
   return {
     id: raw.id,
     name: raw.name,
-    instrument: isInstrument(raw.instrument) ? raw.instrument : null,
+    instrument: isUsualInstrument(raw.instrument) ? raw.instrument : null,
     played: isNumber(raw.played) ? raw.played : 0,
   }
 }

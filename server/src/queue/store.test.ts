@@ -141,6 +141,12 @@ describe('parseQueue', () => {
     )
   })
 
+  it('remembers someone who plays anything, and asks again after a value it does not know', () => {
+    const saved = ['any', 'kazoo'].map((instrument) => ({ id: instrument, name: instrument, instrument }))
+    const { people } = parseQueue({ version: 2, people: saved, entries: [] })
+    assert.deepEqual(people.map((person) => person.instrument), ['any', null])
+  })
+
   it('drops players who are not on the list of people', () => {
     const { entries } = parseQueue({
       version: 2,

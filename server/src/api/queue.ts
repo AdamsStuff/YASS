@@ -15,7 +15,7 @@ import { Hono, type Context } from 'hono'
 
 import type { QueueRefusal, Song } from '@shared/types.js'
 import type { PartyQueue } from '../queue/queue.js'
-import { isInstrument, parseSetup } from '../queue/store.js'
+import { isInstrument, isUsualInstrument, parseSetup } from '../queue/store.js'
 import { localOnly } from './local.js'
 
 const NOT_FOUND: ReadonlySet<QueueRefusal> = new Set([
@@ -57,14 +57,14 @@ export function createQueueRoutes(
     const { name, instrument } = await readBody(c)
     if (typeof name !== 'string') return malformed(c)
 
-    const result = queue.addPerson(name, isInstrument(instrument) ? instrument : null)
+    const result = queue.addPerson(name, isUsualInstrument(instrument) ? instrument : null)
     if (!result.ok) return refused(c, result.reason)
     return c.json({ person: result.person, queue: queue.state })
   })
 
   api.put('/people/:id/instrument', async (c) => {
     const { instrument } = await readBody(c)
-    if (!isInstrument(instrument)) return malformed(c)
+    if (!isUsualInstrument(instrument)) return malformed(c)
     if (!queue.setInstrument(c.req.param('id'), instrument)) return refused(c, 'unknownPerson')
     return c.json({ queue: queue.state })
   })

@@ -56,6 +56,7 @@ async function fill(): Promise<string[]> {
 describe('from any device', () => {
   it('adds people, picks a song, joins it and leaves it', async () => {
     const ann = await join('Ann')
+    assert.equal((await send('PUT', `/people/${ann}/instrument`, { instrument: 'any' })).status, 200)
     await send('PUT', `/people/${ann}/instrument`, { instrument: 'guitar' })
     const bob = await join('Bob')
 

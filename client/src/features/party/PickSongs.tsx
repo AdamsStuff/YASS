@@ -6,15 +6,19 @@
  * the libraries this is for chart every song for every instrument, and whoever
  * picks a song doesn't have to be on it. The full browser, with its filters and
  * previews, is a link away.
+ *
+ * What to play is asked under a song once it is picked, already answered with
+ * the person's usual instrument. Asking first would cost every pick a second
+ * tap, for a question that mostly has the same answer.
  */
 
 import { useDeferredValue, useMemo, useState } from 'react'
 
 import type { Person, QueueEntry, QueueState, Song } from '@shared/types'
-import { pickSong, unpickSong, type Problem as Trouble } from '../../lib/queueStore'
+import { joinEntry, leaveEntry, pickSong, unpickSong, type Problem as Trouble } from '../../lib/queueStore'
 import { useLibrary } from '../../lib/useLibrary'
 import { EMPTY_FILTERS, filterSongs } from '../library/filtering'
-import { BackLink, Cover, Problem, Tap } from './parts'
+import { BackLink, Bubbles, Cover, Problem, Tap } from './parts'
 import { nameOf, picksOf, waitingSongs } from './partyView'
 
 const HANDFUL = 12
@@ -113,11 +117,43 @@ function usePick(song: Song, me: Person, queue: QueueState) {
   const mine = entry?.pickedBy.includes(me.id) === true
   const others = entry?.pickedBy.filter((id) => id !== me.id) ?? []
   return {
+    /** The song in the queue, once it is this person's pick. */
+    picked: mine ? entry : null,
     mine,
     note: others.length > 0 ? `${nameOf(queue, others[0]!)} picked this too` : null,
     full: !mine && picksOf(queue, me.id).length >= queue.picks,
     toggle: () => (mine ? unpickSong(entry.id, me.id) : pickSong(song.id, me.id)),
   }
+}
+
+/** Which instrument to play in a song just picked. The same bubbles as in the queue. */
+function PickSeat({
+  entry,
+  me,
+  queue,
+  onProblem,
+}: {
+  entry: QueueEntry
+  me: Person
+  queue: QueueState
+  onProblem: (problem: Trouble) => void
+}) {
+  return (
+    <div role="group" aria-label={`What you play in ${entry.name}`} className="pick-seat">
+      <Bubbles
+        entry={entry}
+        queue={queue}
+        me={me}
+        onTap={async ({ instrument, personId }) => {
+          const request =
+            personId === null
+              ? joinEntry(entry.id, instrument, me.id)
+              : leaveEntry(entry.id, me.id)
+          onProblem((await request).problem)
+        }}
+      />
+    </div>
+  )
 }
 
 function PickRow({
@@ -131,10 +167,10 @@ function PickRow({
   queue: QueueState
   onProblem: (problem: Trouble) => void
 }) {
-  const { mine, note, full, toggle } = usePick(song, me, queue)
+  const { picked, mine, note, full, toggle } = usePick(song, me, queue)
 
   return (
-    <li>
+    <li className={mine ? 'picked' : undefined}>
       <button
         type="button"
         className="song pick"
@@ -152,13 +188,14 @@ function PickRow({
           {mine ? '✓' : '+'}
         </span>
       </button>
+      {picked ? <PickSeat entry={picked} me={me} queue={queue} onProblem={onProblem} /> : null}
     </li>
   )
 }
 
 /** The same choice, inside YASS's own song details. */
 export function PickAction({ song, me, queue }: { song: Song; me: Person; queue: QueueState }) {
-  const { mine, note, full, toggle } = usePick(song, me, queue)
+  const { picked, mine, note, full, toggle } = usePick(song, me, queue)
   const [problem, setProblem] = useState<Trouble>(null)
   return (
     <div className="pick-action">
@@ -170,6 +207,7 @@ export function PickAction({ song, me, queue }: { song: Song; me: Person; queue:
         {mine ? 'Picked ✓' : full ? 'No picks left' : 'Pick this song'}
       </Tap>
       {note ? <p className="soft">{note}</p> : null}
+      {picked ? <PickSeat entry={picked} me={me} queue={queue} onProblem={setProblem} /> : null}
       <Problem>{problem}</Problem>
     </div>
   )

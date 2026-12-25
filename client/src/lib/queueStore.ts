@@ -17,6 +17,7 @@ import type {
   Person,
   QueueRefusal,
   QueueState,
+  UsualInstrument,
 } from '@shared/types'
 import { isConnected, onConnectionChange, onServerEvent } from './events'
 
@@ -128,7 +129,7 @@ async function send(
 const id = encodeURIComponent
 
 export const addPerson = (name: string) => send('POST', '/people', { name })
-export const setInstrument = (personId: string, instrument: InstrumentGroup) =>
+export const setInstrument = (personId: string, instrument: UsualInstrument) =>
   send('PUT', `/people/${id(personId)}/instrument`, { instrument })
 
 export const pickSong = (songId: string, personId: string) =>

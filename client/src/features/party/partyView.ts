@@ -58,7 +58,8 @@ export const picksOf = (queue: QueueState, personId: string) =>
 
 /**
  * Who should be asked to fill the open spots in a song: for each one, the
- * person who usually plays it and has had the least of the night so far.
+ * person who usually plays it and has had the least of the night so far. People
+ * who play anything are asked too, for one spot in a song at most.
  *
  * Songs still to come count as well as songs played, or the first person to sit
  * out would be named beside every song in the list. People already holding that
@@ -69,11 +70,17 @@ export function suggestions(
   queue: QueueState,
 ): { person: Person; instrument: InstrumentGroup }[] {
   const waiting = waitingSongs(queue)
+  const regulars = (group: InstrumentGroup) =>
+    queue.people.filter((person) => person.instrument === group)
+  const flexible = queue.people.filter((person) => person.instrument === 'any')
+  const asked = new Set<string>()
+  // Scarcest first, so that somebody who plays anything goes where they are missed.
+  const groups = openGroups(entry, queue).sort((a, b) => regulars(a).length - regulars(b).length)
 
-  return openGroups(entry, queue).flatMap((instrument) => {
+  return groups.flatMap((instrument) => {
     let best: { person: Person; turns: number } | null = null
-    for (const person of queue.people) {
-      if (person.instrument !== instrument || seatOf(entry, person.id) !== null) continue
+    for (const person of [...regulars(instrument), ...flexible]) {
+      if (asked.has(person.id) || seatOf(entry, person.id) !== null) continue
 
       const seats = queue.entries.filter((other) => seatOf(other, person.id) !== null)
       const held = waiting.filter(
@@ -84,7 +91,9 @@ export function suggestions(
       const turns = person.played + seats.length
       if (best === null || turns < best.turns) best = { person, turns }
     }
-    return best === null ? [] : [{ person: best.person, instrument }]
+    if (best === null) return []
+    asked.add(best.person.id)
+    return [{ person: best.person, instrument }]
   })
 }
 

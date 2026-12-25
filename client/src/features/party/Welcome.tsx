@@ -43,7 +43,7 @@ export function Welcome({
     return (
       <main className="party party-step">
         <h1>What do you play, {chosen.name}?</h1>
-        <p className="soft">Joining a song puts you on this. You can switch any time.</p>
+        <p className="soft">This is your usual spot. You can switch on any song.</p>
         <InstrumentPicker
           queue={queue}
           value={null}

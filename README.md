@@ -46,7 +46,9 @@ the room, and people join each other's songs with a tap.
 1. Open the **TV screen** from the same page, on a TV or a spare laptop. It shows who's on, who's
    next, and a QR code for joining.
 1. Guests scan the code, type their name, tap what they play, and pick 5 songs. After that, their
-   phone opens to the list of upcoming songs. To join one, tap an empty bubble.
+   phone opens to the list of upcoming songs. To join one, tap an empty bubble. Picking a song puts
+   you on your usual instrument, and tapping another bubble under it switches. **Any instrument**
+   puts you where the band is short.
 1. Start each song in YARG yourself. YASS can't do that for you, but it sees which song is
    playing, marks it in the queue, and takes it off when it ends. A song that stops before
    halfway stays at the front, in case you restarted it.

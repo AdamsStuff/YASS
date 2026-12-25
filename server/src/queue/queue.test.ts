@@ -166,6 +166,16 @@ describe('picking', () => {
     assert.deepEqual(queue.state.entries.map(lineUp), [['Ann:drums'], []])
   })
 
+  it('puts someone who plays anything where the band is short, and moves them around', () => {
+    const { queue, pick } = setup()
+    queue.setInstrument(ann, 'any')
+    queue.setInstrument(bob, 'guitar')
+    pick(ann, 'A', 'B', 'C')
+    assert.deepEqual(queue.state.entries.map(lineUp), [['Ann:bass'], ['Ann:drums'], ['Ann:vocals']])
+    ok(queue.pick(song('D', ['guitar5']), ann))
+    assert.deepEqual(lineUp(queue.state.entries.at(-1)), ['Ann:guitar'])
+  })
+
   it('takes a pick back, keeping the song while anyone else wants it', () => {
     const { queue, pick, order } = setup()
     const [a, b] = pick(ann, 'A', 'B')
