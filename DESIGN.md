@@ -380,6 +380,10 @@ none of the token rules below apply there. Its own rules:
   page you go to and come back from.
 - **A song is a card with a row of bubbles**, one for each spot. Dashed is open, filled is taken,
   and the bubble is the button. On a phone, tapping an open one is the whole sign-up.
+- **The setup steps are the exception to plain.** They are a guest's first look, so the library's
+  covers drift behind the top of them, instruments are poster-sized tiles in their own colours, and
+  people are faces to tap. Someone with no single instrument gets every colour. Nothing drifts when
+  the device asks for less motion.
 - **Hold, then drag** to move people, and songs for the host. What's lifted follows the finger, and
   yellow marks where it would land. Everything it does can also be done by tapping.
 - **Colour does three jobs.** A card takes its cover's colour, blurred and darkened until white

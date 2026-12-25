@@ -12,7 +12,7 @@ import type {
 import { bestSpot, INSTRUMENT_GROUPS } from '@shared/types'
 import { GROUP_ART } from '../../design/assets'
 import { artUrl } from '../../lib/api'
-import { INSTRUMENT_NAMES, nameOf, openGroups } from './partyView'
+import { INSTRUMENT_NAMES, nameOf, openGroups, usualChoices } from './partyView'
 
 type Look = 'go' | 'plain' | 'on' | 'text'
 
@@ -160,13 +160,9 @@ export function InstrumentPicker({
   value: UsualInstrument | null
   onPick: (instrument: UsualInstrument) => void
 }) {
-  const choices: UsualInstrument[] = [
-    ...INSTRUMENT_GROUPS.filter((group) => queue.slots[group] > 0),
-    'any',
-  ]
   return (
     <div className="choices">
-      {choices.map((group) => (
+      {usualChoices(queue).map((group) => (
         <Tap
           key={group}
           look={value === group ? 'on' : 'plain'}

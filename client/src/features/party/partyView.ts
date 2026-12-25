@@ -1,12 +1,14 @@
 /** Questions the party screens ask about the queue. Pure, so they can be tested without a browser. */
 
 import {
+  INSTRUMENT_GROUPS,
   openSpots,
   type InstrumentGroup,
   type NowPlaying,
   type Person,
   type QueueEntry,
   type QueueState,
+  type UsualInstrument,
 } from '@shared/types'
 
 export const INSTRUMENT_NAMES: Record<InstrumentGroup, string> = {
@@ -16,6 +18,12 @@ export const INSTRUMENT_NAMES: Record<InstrumentGroup, string> = {
   keys: 'Keys',
   vocals: 'Vocals',
 }
+
+/** What somebody can say they usually play here: whatever the room has, or anything. */
+export const usualChoices = (queue: QueueState): UsualInstrument[] => [
+  ...INSTRUMENT_GROUPS.filter((group) => queue.slots[group] > 0),
+  'any',
+]
 
 export const waitingSongs = (queue: QueueState) =>
   queue.entries.filter((entry) => entry.startedAt === null)
