@@ -18,6 +18,7 @@ import { askHost, useQueue } from '../../lib/queueStore'
 import { Home } from './Home'
 import { HostSetup } from './HostSetup'
 import { Me } from './Me'
+import { Overlay } from './Overlay'
 import { PickAction, PickSongs } from './PickSongs'
 import { Tv } from './Tv'
 import { Welcome } from './Welcome'
@@ -48,6 +49,11 @@ export function PartyApp() {
     window.scrollTo(0, 0)
   }, [page])
 
+  if (page.startsWith('overlay')) {
+    return (
+      <Overlay queue={queue} guestUrl={guestUrl} corner={page.slice('overlay-'.length)} />
+    )
+  }
   if (queue === null) return <main className="party party-center">Connecting…</main>
 
   const personId = owner.personId ?? guest

@@ -14,7 +14,14 @@
 import { StrictMode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 
-import { ENV_VARS, type BuildChannel, type Settings, type YargInstall } from '@shared/types.js'
+import {
+  ENV_VARS,
+  OVERLAY_CORNERS,
+  type BuildChannel,
+  type Overlay,
+  type Settings,
+  type YargInstall,
+} from '@shared/types.js'
 // Type-only, and it has to stay that way: `src/` is main-process code, and the
 // renderer has no way to run any of it. The import is erased at build time.
 import type { DesktopApi, DesktopState } from '../src/ipc.js'
@@ -986,6 +993,64 @@ function bindingPending(state: DesktopState, draft: Partial<Settings>): string |
   return null
 }
 
+/**
+ * The overlay's switch, and where it goes. The corner is only asked about once
+ * it is on, and says what the shortcut is, because the switch is in a window
+ * that opens over the game it is meant to stay out of.
+ */
+function OverlaySetting({
+  value,
+  env,
+  busy,
+  onChange,
+}: {
+  value: Overlay
+  env: string | undefined
+  busy: boolean
+  onChange: (value: Overlay) => void
+}) {
+  const disabled = busy || env !== undefined
+  return (
+    <div className="space-y-2">
+      <label className="flex min-h-6 items-center gap-2.5">
+        <input
+          type="checkbox"
+          className={cx('size-4 shrink-0 accent-[var(--yarg-vivid-sky-blue)]', FOCUS)}
+          checked={value !== 'off'}
+          disabled={disabled}
+          onChange={(event) => onChange(event.target.checked ? 'top-right' : 'off')}
+        />
+        <span className="text-body text-content-muted">
+          Show who’s up next on top of YARG (experimental)
+        </span>
+      </label>
+      {value === 'off' ? null : (
+        <Field
+          label="Overlay corner"
+          env={env}
+          hint="Hides while a song plays. Ctrl+Shift+Y shows or hides it. YARG has to be in a window or borderless full screen."
+        >
+          {(control) => (
+            <select
+              {...control}
+              className={FIELD_CLASS}
+              value={value}
+              disabled={disabled}
+              onChange={(event) => onChange(event.target.value as Overlay)}
+            >
+              {OVERLAY_CORNERS.map((corner) => (
+                <option key={corner} value={corner}>
+                  {corner[0]!.toUpperCase() + corner.slice(1).replace('-', ' ')}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+      )}
+    </div>
+  )
+}
+
 function App() {
   const [state, setState] = useState<DesktopState | null>(null)
   const [draft, setDraft] = useState<Partial<Settings>>({})
@@ -1339,6 +1404,16 @@ function App() {
             />
             <span className="text-body text-content-muted">Start YASS when I sign in</span>
           </label>
+
+          <OverlaySetting
+            value={state.view.settings.overlay}
+            env={envVar('overlay')}
+            busy={busy}
+            // Applied at once, not with Save: it is judged by looking at the game.
+            onChange={(overlay) =>
+              void run(async () => (await window.yass.saveSettings({ overlay })).state)
+            }
+          />
 
           <UpdateRow
             state={state}

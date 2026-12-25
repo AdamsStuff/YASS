@@ -34,6 +34,7 @@ import {
   saveSettings,
 } from './config.js'
 import { CHANNELS, type DesktopState, type SaveOutcome, type UpdateState } from './ipc.js'
+import { Overlay } from './overlay.js'
 import {
   createPopover,
   popoverWindow,
@@ -61,6 +62,7 @@ app.setName('YASS')
 app.setPath('userData', electronDataDir())
 
 const server = new ServerChild()
+const overlay = new Overlay()
 let tray: Tray | null = null
 let quitting = false
 /** Refreshes the popover's song count while it is actually on screen. */
@@ -133,6 +135,8 @@ async function publish(): Promise<void> {
   const state = await buildState()
 
   popoverWindow()?.webContents.send(CHANNELS.state, state)
+  // Here because this runs after everything that could change either answer.
+  if (!quitting) overlay.sync(state.view.settings.overlay, state.localUrl)
 
   // The tooltip is the only thing the app says without being opened, so it says
   // the one thing worth knowing at a glance: is this working, and where.
@@ -195,6 +199,7 @@ async function quit(): Promise<void> {
   quitting = true
 
   stopPolling()
+  overlay.close()
   tray?.destroy()
   tray = null
 

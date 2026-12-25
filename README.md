@@ -55,7 +55,8 @@ the room, and people join each other's songs with a tap.
    playing, marks it in the queue, and takes it off when it ends. A song that stops before
    halfway stays at the front, in case you restarted it.
 
-To share one laptop, choose **This is a laptop everyone shares**. It then asks who's joining each
+A laptop is shared by everyone from the start, and a tablet is once you choose **Everyone shares
+this screen** on it. It then asks who's joining each
 time, and shows a code for anyone who'd rather use their phone.
 
 To help guests get on your Wi-Fi, enter its name and password in **Set up**. The TV and shared laptop
@@ -82,6 +83,10 @@ If you run your own tunnel or reverse proxy to YASS, enter its address in **Sett
 **Public address** (or set `YASS_PUBLIC_URL`). The QR code then shows that address, and
 the LAN addresses stay under **other addresses**. The address must start with `https://`
 or `http://`.
+
+**Experimental: who's up next, on top of YARG.** Turn it on in the tray app's settings and pick a
+corner. It shows between songs and hides while one plays, and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Y</kbd>
+shows or hides it. YARG has to be in a window or borderless full screen.
 
 The setting only changes what the popover displays. YASS doesn't open, forward, or check
 anything because of it; the tunnel or proxy is yours to run. For example, a temporary
